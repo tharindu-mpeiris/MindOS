@@ -1,0 +1,58 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>MindOs.Service.Infrastructure</RootNamespace>
+  </PropertyGroup>
+
+  <!--
+    Adapters for the ports declared in Application: EF Core / PostgreSQL,
+    Redis, the Gemini client and the Python voice service.
+
+    Deliberately no FrameworkReference to Microsoft.AspNetCore.App — SignalR
+    hubs are presentation and live in the Api project, so the realtime port is
+    implemented there. Keeping ASP.NET Core out of this project means an
+    infrastructure test needs no web host.
+  -->
+  <ItemGroup Label="Persistence">
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="EFCore.NamingConventions" />
+    <PackageReference Include="Pgvector" />
+    <PackageReference Include="Pgvector.EntityFrameworkCore" />
+    <!-- Design-time only: required by `dotnet ef migrations`, never shipped. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup Label="Caching">
+    <PackageReference Include="Microsoft.Extensions.Caching.StackExchangeRedis" />
+    <PackageReference Include="StackExchange.Redis" />
+  </ItemGroup>
+
+  <ItemGroup Label="Tokens and outbound HTTP">
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" />
+    <PackageReference Include="Microsoft.Extensions.Http.Resilience" />
+    <PackageReference Include="Npgsql.OpenTelemetry" />
+    <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MindOs.Service.Application\MindOs.Service.Application.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!--
+      The provider's payload writer and readers are internal because nothing
+      outside this assembly should know the wire format — but they are where
+      the awkward details live (a signature that must be echoed back, a field
+      that must be absent rather than null), so they are tested directly
+      rather than through an HTTP call that would need the provider.
+    -->
+    <InternalsVisibleTo Include="MindOs.Service.Infrastructure.Tests" />
+  </ItemGroup>
+
+</Project>

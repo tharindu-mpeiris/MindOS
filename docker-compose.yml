@@ -1,0 +1,94 @@
+# MindOS — local development data plane + services.
+# For dev you typically run only `postgres` and `redis` here and run
+# apps with `pnpm dev`. The api/ai/web services are included for a full
+# containerized run and as the basis for the production compose file.
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: mindos-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-mindos}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mindos_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-mindos}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mindos} -d ${POSTGRES_DB:-mindos}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: mindos-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: mindos-api
+    restart: unless-stopped
+    profiles: ["full"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-mindos}:${POSTGRES_PASSWORD:-mindos_dev_password}@postgres:5432/${POSTGRES_DB:-mindos}?schema=public
+      REDIS_URL: redis://redis:6379
+      AI_SERVICE_URL: http://ai:8000
+    ports:
+      - "${API_PORT:-4000}:4000"
+
+  ai:
+    build:
+      context: ./apps/ai
+      dockerfile: Dockerfile
+    container_name: mindos-ai
+    restart: unless-stopped
+    profiles: ["full"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-mindos}:${POSTGRES_PASSWORD:-mindos_dev_password}@postgres:5432/${POSTGRES_DB:-mindos}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+    ports:
+      - "${AI_SERVICE_PORT:-8000}:8000"
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    container_name: mindos-web
+    restart: unless-stopped
+    profiles: ["full"]
+    depends_on:
+      - api
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000}
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+
+volumes:
+  postgres_data:
+  redis_data:

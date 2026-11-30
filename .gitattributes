@@ -1,0 +1,14 @@
+# Normalise line endings: LF in the repository and in every checkout, matching
+# .prettierrc and .editorconfig, so a Windows clone never rewrites every line.
+* text=auto eol=lf
+
+# Windows-only scripts keep CRLF, which cmd and older PowerShell expect.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Binary assets: never diff or normalise.
+*.png  binary
+*.jpg  binary
+*.ico  binary
+*.onnx binary
+*.woff2 binary

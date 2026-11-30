@@ -1,0 +1,1152 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// MindOS — data model
+// PostgreSQL 16 + pgvector. Managed by Prisma migrations.
+// Design notes:
+//  - Every user-owned row carries userId for row-level isolation.
+//  - Embeddings live in a dedicated table so any entity can be vectorized
+//    without bloating its row; `Unsupported("vector(768)")` maps to pgvector.
+//    768 is the Gemini embedding width (see packages/gemini/src/models.ts);
+//    changing it invalidates every stored vector.
+//  - Better Auth tables (User/Session/Account/Verification) follow its schema.
+// ─────────────────────────────────────────────────────────────────────────────
+
+generator client {
+  provider        = "prisma-client-js"
+  output          = "../generated/client"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [vector, pg_trgm, uuidOssp(map: "uuid-ossp")]
+}
+
+// ── Auth (Better Auth compatible) ────────────────────────────────────────────
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  name          String?
+  emailVerified Boolean   @default(false)
+  image         String?
+  role          UserRole  @default(USER)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  sessions   Session[]
+  accounts   Account[]
+  notes      Note[]
+  files      FileAsset[]
+  chats      Chat[]
+  messages   Message[]
+  memories   Memory[]
+  tasks      Task[]
+  events     CalendarEvent[]
+  nodes      GraphNode[]
+  edges      GraphEdge[]
+  agents     Agent[]
+  agentRuns  AgentRun[]
+  mcpServers McpServer[]
+  settings   UserSettings?
+
+  documents     Document[]
+  agentSessions AgentSession[]
+  voiceSessions VoiceSession[]
+  credentials   Credential[]
+  auditLogs     AuditLog[]
+  missions      Mission[]
+
+  @@map("users")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+model Session {
+  id        String   @id @default(uuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model Account {
+  id                    String    @id @default(uuid())
+  userId                String
+  accountId             String
+  providerId            String
+  accessToken           String?
+  refreshToken          String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  idToken               String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Verification {
+  id         String   @id @default(uuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verifications")
+}
+
+// ── Settings ─────────────────────────────────────────────────────────────────
+
+model UserSettings {
+  id          String   @id @default(uuid())
+  userId      String   @unique
+  theme       String   @default("system") // system | light | dark
+  locale      String   @default("en")
+  chatModel   String   @default("gemini-3.5-flash")
+  preferences Json     @default("{}")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_settings")
+}
+
+// ── Notes ────────────────────────────────────────────────────────────────────
+
+model Note {
+  id        String   @id @default(uuid())
+  userId    String
+  title     String
+  content   String   @default("")
+  tags      String[] @default([])
+  isPinned  Boolean  @default(false)
+  isArchived Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  embeddings Embedding[]
+
+  @@index([userId])
+  @@index([userId, isArchived])
+  @@map("notes")
+}
+
+// ── Files (PDF / image / audio) ──────────────────────────────────────────────
+
+model FileAsset {
+  id            String       @id @default(uuid())
+  userId        String
+  filename      String
+  mimeType      String
+  size          Int
+  storageKey    String // path/key in the storage driver
+  checksum      String? // sha256 — dedupes re-uploads
+  kind          FileKind
+  status        IngestStatus @default(PENDING)
+  extractedText String? // OCR / PDF text / transcript
+  metadata      Json         @default("{}")
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  documents  Document[]
+  embeddings Embedding[]
+
+  @@index([userId, status])
+  @@index([userId, checksum])
+  @@map("files")
+}
+
+enum FileKind {
+  PDF
+  IMAGE
+  AUDIO
+  TEXT
+  OTHER
+}
+
+/// A retrievable knowledge unit. Separates "the uploaded artifact" (FileAsset)
+/// from "the thing RAG retrieves" — one PDF may yield several documents, and a
+/// document may have no file at all (a synced wiki page, an API payload).
+model Document {
+  id     String  @id @default(uuid())
+  userId String
+  fileId String?
+
+  title       String
+  source      DocumentSource @default(UPLOAD)
+  sourceUri   String?
+  content     String
+  contentHash String // skips re-embedding unchanged content
+
+  chunkCount Int          @default(0)
+  status     IngestStatus @default(PENDING)
+
+  tags     String[] @default([])
+  metadata Json     @default("{}")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  file       FileAsset?  @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  embeddings Embedding[]
+
+  @@unique([userId, contentHash])
+  @@index([userId, status])
+  @@map("documents")
+}
+
+enum DocumentSource {
+  UPLOAD
+  NOTE
+  SYNC
+  API
+}
+
+enum IngestStatus {
+  PENDING
+  PROCESSING
+  READY
+  FAILED
+}
+
+// ── Chat ─────────────────────────────────────────────────────────────────────
+
+model Chat {
+  id        String   @id @default(uuid())
+  userId    String
+  title     String   @default("New chat")
+  model     String   @default("gemini-3.5-flash")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages Message[]
+  sessions AgentSession[]
+
+  @@index([userId, updatedAt(sort: Desc)])
+  @@map("chats")
+}
+
+model Message {
+  id      String      @id @default(uuid())
+  chatId  String
+  userId  String
+  turnId  String? // links a message to its turn trace
+  role    MessageRole
+  content String
+  // Tool calls, citations (RAG sources), token usage, etc.
+  metadata  Json     @default("{}")
+  createdAt DateTime @default(now())
+
+  chat Chat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([chatId, createdAt])
+  @@index([turnId])
+  @@map("messages")
+}
+
+enum MessageRole {
+  SYSTEM
+  USER
+  ASSISTANT
+  TOOL
+}
+
+// ── Long-term memory ─────────────────────────────────────────────────────────
+
+model Memory {
+  id      String     @id @default(uuid())
+  userId  String
+  content String
+  kind    MemoryKind @default(SEMANTIC)
+
+  importance  Float @default(0.5) // 0..1, set at extraction
+  confidence  Float @default(0.8) // extraction confidence
+  decayScore  Float @default(1.0) // recomputed nightly by the worker
+  accessCount Int   @default(0)
+
+  source       String? // turn:<id> | note:<id> | manual
+  sourceTurnId String?
+
+  // Corrections supersede rather than duplicate. Without this, "I work at
+  // Acme" gets stored fourteen times and dominates every retrieval.
+  supersededById String? @unique
+  supersededBy   Memory? @relation("MemorySupersede", fields: [supersededById], references: [id], onDelete: SetNull)
+  supersedes     Memory? @relation("MemorySupersede")
+
+  metadata   Json      @default("{}")
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  embeddings Embedding[]
+
+  @@index([userId, kind])
+  @@index([userId, decayScore(sort: Desc)])
+  @@index([sourceTurnId])
+  @@map("memories")
+}
+
+enum MemoryKind {
+  SEMANTIC   // facts / knowledge
+  EPISODIC   // events / interactions
+  PROCEDURAL // how-to / preferences
+}
+
+// ── Tasks ────────────────────────────────────────────────────────────────────
+
+model Task {
+  id          String       @id @default(uuid())
+  userId      String
+  title       String
+  description String?
+  status      TaskStatus   @default(TODO)
+  priority    TaskPriority @default(MEDIUM)
+  dueAt       DateTime?
+  completedAt DateTime?
+  tags        String[]     @default([])
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([userId, dueAt])
+  @@map("tasks")
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+  CANCELLED
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+// ── Calendar ─────────────────────────────────────────────────────────────────
+
+model CalendarEvent {
+  id          String   @id @default(uuid())
+  userId      String
+  title       String
+  description String?
+  location    String?
+  startAt     DateTime
+  endAt       DateTime
+  allDay      Boolean  @default(false)
+  color       String?
+  metadata    Json     @default("{}")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, startAt])
+  @@map("calendar_events")
+}
+
+// ── Knowledge graph ──────────────────────────────────────────────────────────
+
+model GraphNode {
+  id        String   @id @default(uuid())
+  userId    String
+  label     String
+  type      String   @default("concept") // concept | entity | note | file | person ...
+  data      Json     @default("{}")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  outgoing  GraphEdge[] @relation("SourceNode")
+  incoming  GraphEdge[] @relation("TargetNode")
+
+  @@index([userId])
+  @@index([userId, type])
+  @@map("graph_nodes")
+}
+
+model GraphEdge {
+  id         String   @id @default(uuid())
+  userId     String
+  sourceId   String
+  targetId   String
+  relation   String   @default("related_to")
+  weight     Float    @default(1.0)
+  createdAt  DateTime @default(now())
+
+  user   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  source GraphNode @relation("SourceNode", fields: [sourceId], references: [id], onDelete: Cascade)
+  target GraphNode @relation("TargetNode", fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceId, targetId, relation])
+  @@index([userId])
+  @@map("graph_edges")
+}
+
+// ── AI Agents ────────────────────────────────────────────────────────────────
+
+model Agent {
+  id          String    @id @default(uuid())
+  userId      String
+  name        String
+  description String?
+  kind        AgentKind @default(ASSISTANT)
+
+  // Prompts resolve through a versioned registry so a regression can be rolled
+  // back with a DB update instead of a deploy. `systemPrompt` stays as a
+  // per-agent override; empty means "use the registry entry".
+  promptId      String @default("voice-assistant")
+  promptVersion Int    @default(1)
+  systemPrompt  String @default("")
+
+  model         String @default("gemini-3.5-flash")
+  temperature   Float  @default(0.6)
+  maxIterations Int    @default(8)
+
+  tools          String[] @default([]) // allowlist; empty = every available tool
+  handoffTargets String[] @default([]) // agent ids this one may hand off to
+
+  voiceConfig Json    @default("{}") // { ttsVoice, sttLocale, strategy }
+  config      Json    @default("{}")
+  isActive    Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  runs     AgentRun[]
+  sessions AgentSession[]
+  turns    AgentTurn[]
+  missions Mission[]
+
+  @@unique([userId, name])
+  @@index([userId, isActive])
+  @@map("agents")
+}
+
+enum AgentKind {
+  ASSISTANT // general-purpose
+  TRIAGE // routes to specialists
+  SPECIALIST // narrow domain + tools
+}
+
+model AgentRun {
+  id        String       @id @default(uuid())
+  agentId   String
+  userId    String
+  status    AgentRunStatus @default(RUNNING)
+  input     Json         @default("{}")
+  output    Json?
+  steps     Json         @default("[]") // LangGraph trace / tool calls
+  error     String?
+  startedAt DateTime     @default(now())
+  endedAt   DateTime?
+
+  agent Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([agentId])
+  @@index([userId])
+  @@map("agent_runs")
+}
+
+enum AgentRunStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+
+// ── Agent sessions & turns ───────────────────────────────────────────────────
+// Supersedes AgentRun. `AgentRun.steps` is a JSON blob, which cannot answer the
+// questions that matter operationally — p95 latency per tool, which tools fail,
+// how many turns were interrupted, what a turn cost. Those are all plain SQL
+// against AgentTurn + ToolExecution.
+//
+// AgentRun is retained during the dual-write migration and dropped in a later,
+// separate release (see docs/architecture/06-data-model.md#migration-sequence).
+
+model AgentSession {
+  id       String             @id @default(uuid())
+  userId   String
+  agentId  String
+  chatId   String? // set when the session is text-backed
+  modality SessionModality    @default(TEXT)
+  status   AgentSessionStatus @default(ACTIVE)
+
+  turnCount    Int     @default(0)
+  totalTokens  Int     @default(0)
+  totalCostUsd Decimal @default(0) @db.Decimal(10, 6)
+
+  summary  String? // rolling short-term memory, maintained by a worker
+  metadata Json    @default("{}")
+
+  startedAt  DateTime  @default(now())
+  lastTurnAt DateTime?
+  endedAt    DateTime?
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  agent        Agent         @relation(fields: [agentId], references: [id])
+  chat         Chat?         @relation(fields: [chatId], references: [id], onDelete: SetNull)
+  turns        AgentTurn[]
+  voiceSession VoiceSession?
+
+  @@index([userId, startedAt(sort: Desc)])
+  @@index([userId, status])
+  @@index([agentId])
+  @@map("agent_sessions")
+}
+
+enum SessionModality {
+  TEXT
+  VOICE
+}
+
+enum AgentSessionStatus {
+  ACTIVE
+  ENDED
+  HANDED_OFF
+  FAILED
+}
+
+/// The unit of work: one row per user utterance, with a full trace.
+model AgentTurn {
+  id        String @id @default(uuid())
+  sessionId String
+  userId    String
+  agentId   String
+  index     Int // ordinal within the session
+
+  input       String
+  inputSource TurnInputSource @default(TEXT)
+
+  /// What the user actually received. On barge-in this is truncated to the
+  /// audio that was really spoken — feeding the full generation back to the
+  /// model would desynchronize every subsequent turn.
+  response String?
+  /// The complete generation. Analytics only; never returned to the model.
+  fullResponse String?
+
+  status     TurnStatus @default(RUNNING)
+  state      String     @default("CONTEXT_BUILD") // last state-machine state
+  error      String?
+  errorClass String?
+
+  // Latency breakdown — the reason this table exists.
+  ttftMs       Int?
+  firstAudioMs Int?
+  totalMs      Int?
+  contextMs    Int?
+  sttMs        Int?
+  ttsTtfbMs    Int?
+
+  interruptedAtMs Int?
+
+  promptId      String?
+  promptVersion Int?
+  model         String?
+  inputTokens   Int     @default(0)
+  outputTokens  Int     @default(0)
+  cachedTokens  Int     @default(0)
+  costUsd       Decimal @default(0) @db.Decimal(10, 6)
+
+  // Retrieval provenance — supports citations and diagnosing odd behaviour.
+  retrievedMemoryIds String[] @default([])
+  retrievedChunkIds  String[] @default([])
+  contextPrefetchHit Boolean  @default(false)
+
+  handoffToAgentId String?
+  metadata         Json    @default("{}")
+
+  startedAt DateTime  @default(now())
+  endedAt   DateTime?
+
+  session    AgentSession    @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  agent      Agent           @relation(fields: [agentId], references: [id])
+  executions ToolExecution[]
+
+  @@unique([sessionId, index])
+  @@index([userId, startedAt(sort: Desc)])
+  @@index([status, startedAt])
+  @@map("agent_turns")
+}
+
+enum TurnInputSource {
+  TEXT
+  VOICE
+  SYSTEM
+}
+
+enum TurnStatus {
+  RUNNING
+  COMPLETED
+  INTERRUPTED
+  FAILED
+  TIMED_OUT
+  HANDED_OFF
+}
+
+model ToolExecution {
+  id     String @id @default(uuid())
+  turnId String
+  userId String
+
+  toolName   String
+  toolSource ToolSource
+  sideEffect SideEffectClass
+
+  arguments Json
+  result    Json?
+  ok        Boolean @default(false)
+
+  errorClass String?
+  errorMsg   String?
+
+  attempts   Int     @default(1)
+  durationMs Int?
+  timedOut   Boolean @default(false)
+
+  /// Set for idempotent tools. The unique index makes replay safe — two
+  /// support tickets from one utterance is a real incident, not a nuisance.
+  idempotencyKey String?
+
+  confirmationRequired Boolean @default(false)
+  confirmedByUser      Boolean @default(false)
+
+  mcpServerId String?
+  createdAt   DateTime @default(now())
+
+  turn AgentTurn @relation(fields: [turnId], references: [id], onDelete: Cascade)
+
+  @@unique([idempotencyKey])
+  @@index([turnId])
+  @@index([userId, toolName, createdAt(sort: Desc)])
+  @@index([toolName, ok, createdAt])
+  @@map("tool_executions")
+}
+
+enum ToolSource {
+  BUILTIN
+  MCP
+  HTTP
+}
+
+enum SideEffectClass {
+  READ // no state change
+  WRITE // mutates MindOS state
+  EXTERNAL // reaches a third-party system
+}
+
+// ── Voice sessions ───────────────────────────────────────────────────────────
+
+model VoiceSession {
+  id             String @id @default(uuid())
+  userId         String
+  agentSessionId String @unique
+
+  roomName String             @unique
+  status   VoiceSessionStatus @default(PROVISIONING)
+  locale   String             @default("en-US")
+
+  sttProvider String?
+  ttsProvider String?
+  failovers   Int     @default(0)
+
+  // Quality signals. Interruption rate is the earliest indicator that
+  // responses got too long or endpointing regressed.
+  turnCount         Int  @default(0)
+  interruptionCount Int  @default(0)
+  avgFirstAudioMs   Int?
+
+  recordingEnabled   Boolean   @default(false)
+  recordingKey       String? // S3 key; null unless explicitly opted in
+  recordingExpiresAt DateTime?
+
+  endReason String? // user_ended | idle_timeout | max_duration | transport_lost | error
+  metadata  Json    @default("{}")
+
+  startedAt   DateTime  @default(now())
+  connectedAt DateTime?
+  endedAt     DateTime?
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  agentSession AgentSession @relation(fields: [agentSessionId], references: [id], onDelete: Cascade)
+
+  @@index([userId, startedAt(sort: Desc)])
+  @@index([status])
+  @@map("voice_sessions")
+}
+
+enum VoiceSessionStatus {
+  PROVISIONING
+  CONNECTING
+  ACTIVE
+  RECONNECTING
+  ENDED
+  FAILED
+}
+
+// ── MCP servers ──────────────────────────────────────────────────────────────
+// User-managed Model Context Protocol servers. The agent's tool hub
+// (apps/api/src/modules/mcp) loads the *enabled* rows at startup and on change;
+// `isDefault` marks the server new tool calls route to when none is specified.
+// Exactly one default per user is enforced in the application service, not by a
+// DB constraint — Prisma cannot express a partial unique index.
+
+model McpServer {
+  id            String              @id @default(uuid())
+  userId        String
+  name          String
+  description   String?
+  transport     McpTransport        @default(STDIO)
+  command       String? // stdio: executable to spawn
+  args          String[]            @default([]) // stdio: argv
+  url           String? // sse/http: endpoint
+  headers       Json                @default("{}") // sse/http: auth headers
+  env           Json                @default("{}") // stdio: child process env
+  enabled       Boolean             @default(true)
+  isDefault     Boolean             @default(false)
+  status        McpConnectionStatus @default(UNKNOWN)
+  lastError     String?
+  lastCheckedAt DateTime?
+  toolCount     Int                 @default(0)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, name])
+  @@index([userId, enabled])
+  @@map("mcp_servers")
+}
+
+enum McpTransport {
+  STDIO
+  SSE
+  HTTP
+}
+
+enum McpConnectionStatus {
+  UNKNOWN
+  CONNECTING
+  CONNECTED
+  ERROR
+  DISABLED
+}
+
+// ── Embeddings (pgvector) ────────────────────────────────────────────────────
+// One row per chunk. `owner*` is a polymorphic link so notes/files/memories all
+// share the same vector index. Vector column + ANN index are added via a manual
+// migration (see prisma/migrations) because Prisma can't express ivfflat/hnsw.
+
+model Embedding {
+  id         String                       @id @default(uuid())
+  userId     String
+  ownerType  EmbeddingOwner
+  ownerId    String
+  chunkIndex Int                          @default(0)
+  content    String // the chunk text (for citation display)
+  tokenCount Int                          @default(0)
+  embedding  Unsupported("vector(768)")?
+  metadata   Json                         @default("{}")
+  createdAt  DateTime                     @default(now())
+
+  note       Note?      @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  noteId     String?
+  file       FileAsset? @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  fileId     String?
+  memory     Memory?    @relation(fields: [memoryId], references: [id], onDelete: Cascade)
+  memoryId   String?
+  document   Document?  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  documentId String?
+
+  // Retrieval is always scoped by user and usually by owner type, so the
+  // filter must be indexed or Postgres over-fetches from the ANN index and
+  // then discards.
+  @@index([userId, ownerType])
+  @@index([ownerType, ownerId])
+  @@map("embeddings")
+}
+
+enum EmbeddingOwner {
+  NOTE
+  FILE
+  MEMORY
+  DOCUMENT
+}
+
+// ── Credentials, audit, analytics ────────────────────────────────────────────
+
+/// Outbound credentials for business-system tools (the HTTP tool source).
+/// Envelope-encrypted with a KMS data key — never stored in plaintext.
+model Credential {
+  id         String         @id @default(uuid())
+  userId     String
+  name       String
+  kind       CredentialKind
+  ciphertext Bytes // KMS-encrypted payload
+  keyId      String // KMS key reference, so rotation can re-encrypt lazily
+  scopes     String[]       @default([])
+  expiresAt  DateTime?
+  lastUsedAt DateTime?
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, name])
+  @@map("credentials")
+}
+
+enum CredentialKind {
+  API_KEY
+  BEARER
+  BASIC
+  OAUTH2
+}
+
+/// Append-only. In single-user mode this is not a compliance control — it is
+/// the record of what the agent did autonomously, which is what makes
+/// delegating side-effectful actions to it defensible.
+model AuditLog {
+  id        String     @id @default(uuid())
+  userId    String
+  actor     AuditActor @default(USER)
+  action    String // note.created | tool.executed | session.started …
+  resource  String // note:<id>
+  turnId    String?
+  before    Json?
+  after     Json?
+  metadata  Json       @default("{}")
+  createdAt DateTime   @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([resource])
+  @@index([turnId])
+  @@map("audit_logs")
+}
+
+enum AuditActor {
+  USER
+  AGENT
+  SYSTEM
+}
+
+/// Hourly rollups written by the analytics worker. Keeps dashboards off the
+/// hot turn table.
+model TurnMetric {
+  id     String   @id @default(uuid())
+  userId String
+  bucket DateTime // hour, UTC
+
+  modality        SessionModality
+  turnCount       Int             @default(0)
+  interruptions   Int             @default(0)
+  failures        Int             @default(0)
+  p50FirstAudioMs Int?
+  p95FirstAudioMs Int?
+  p50TtftMs       Int?
+  p95TtftMs       Int?
+  totalTokens     Int             @default(0)
+  totalCostUsd    Decimal         @default(0) @db.Decimal(10, 6)
+
+  @@unique([userId, bucket, modality])
+  @@index([bucket])
+  @@map("turn_metrics")
+}
+
+// ── Mission Control ──────────────────────────────────────────────────────────
+// The HUD's domain. A mission is one narrow objective driven through a fixed
+// phase pipeline, and these tables are what the Mission Control screen reads.
+//
+// Nothing here stores a color: states are enums, and the client maps them to a
+// palette. That is what lets the accent be re-tinted without a migration.
+//
+// Gauges are deliberately *not* stored as authored values — MissionMetricSample
+// is a time series the API projects from tool_executions / agent_turns, so the
+// HUD reports real work rather than numbers someone typed in.
+
+model Mission {
+  id        String  @id @default(uuid())
+  userId    String
+  agentId   String?
+  /// Set when the mission is driven by a concrete agent session.
+  sessionId String?
+
+  title     String
+  directive String
+  /// Operating constraints, rendered beside the directive.
+  scope     String        @default("")
+  /// Hex accent for this mission's HUD tint. Presentation-only.
+  accent    String        @default("#22d3ee")
+  status    MissionStatus @default(PLANNED)
+
+  /// 0–100. How tightly the agent is held to a single objective.
+  focusLockPct Float @default(96)
+
+  metadata Json @default("{}")
+
+  startedAt DateTime  @default(now())
+  endedAt   DateTime?
+  updatedAt DateTime  @updatedAt
+
+  user       User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  agent      Agent?             @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  phases     MissionPhase[]
+  objectives MissionObjective[]
+  events     MissionEvent[]
+  metrics    MissionMetricSample[]
+  signals    MissionSignal[]
+  pathNodes  MissionPathNode[]
+  pathEdges  MissionPathEdge[]
+
+  @@index([userId, startedAt(sort: Desc)])
+  @@index([userId, status])
+  @@map("missions")
+}
+
+enum MissionStatus {
+  PLANNED
+  RUNNING
+  PAUSED
+  COMPLETED
+  ABORTED
+  FAILED
+}
+
+model MissionPhase {
+  id        String @id @default(uuid())
+  missionId String
+
+  key     MissionPhaseKey
+  /// Short pipeline caption. Equal to `key` for the standard pipeline, but
+  /// stored so a custom pipeline can name its steps.
+  label   String
+  title   String
+  ordinal Int
+
+  status MissionPhaseStatus @default(PENDING)
+  /// Nominal budget. Progress is elapsed/duration, clamped — a phase that runs
+  /// long reads as 100%, not as a bar that overflows its track.
+  durationSec Int @default(60)
+
+  startedAt DateTime?
+  endedAt   DateTime?
+
+  mission    Mission            @relation(fields: [missionId], references: [id], onDelete: Cascade)
+  objectives MissionObjective[]
+  events     MissionEvent[]
+
+  @@unique([missionId, ordinal])
+  @@index([missionId])
+  @@map("mission_phases")
+}
+
+enum MissionPhaseKey {
+  RECON
+  SCAN
+  ANALYZE
+  EXECUTE
+  REPORT
+}
+
+enum MissionPhaseStatus {
+  PENDING
+  ACTIVE
+  DONE
+  SKIPPED
+}
+
+model MissionObjective {
+  id        String @id @default(uuid())
+  missionId String
+  phaseId   String
+
+  label   String
+  ordinal Int
+  status  MissionObjectiveStatus @default(QUEUED)
+
+  startedAt DateTime?
+  endedAt   DateTime?
+
+  mission Mission      @relation(fields: [missionId], references: [id], onDelete: Cascade)
+  phase   MissionPhase @relation(fields: [phaseId], references: [id], onDelete: Cascade)
+
+  @@unique([phaseId, ordinal])
+  @@index([missionId])
+  @@map("mission_objectives")
+}
+
+enum MissionObjectiveStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+}
+
+/// The terminal log. Highest-volume table in this group — the read model only
+/// ever takes the most recent slice, which the descending index serves.
+model MissionEvent {
+  id        String  @id @default(uuid())
+  missionId String
+  phaseId   String?
+
+  level MissionLogLevel @default(INFO)
+  /// Short uppercase source tag rendered before the message.
+  tag   String          @default("INFO")
+  text  String
+
+  occurredAt DateTime @default(now())
+
+  mission Mission       @relation(fields: [missionId], references: [id], onDelete: Cascade)
+  phase   MissionPhase? @relation(fields: [phaseId], references: [id], onDelete: SetNull)
+
+  @@index([missionId, occurredAt(sort: Desc)])
+  @@map("mission_events")
+}
+
+enum MissionLogLevel {
+  OK
+  RUN
+  INFO
+  WARN
+  ERROR
+}
+
+/// Gauge time series. Percent metrics are 0–100; throughput is calls/second.
+model MissionMetricSample {
+  id        String @id @default(uuid())
+  missionId String
+
+  key   MissionMetricKey
+  value Float
+
+  capturedAt DateTime @default(now())
+
+  mission Mission @relation(fields: [missionId], references: [id], onDelete: Cascade)
+
+  @@index([missionId, key, capturedAt(sort: Desc)])
+  @@map("mission_metric_samples")
+}
+
+enum MissionMetricKey {
+  FOCUS_INTENSITY
+  PATH_CONFIDENCE
+  TOOL_THROUGHPUT
+  HEARTBEAT
+}
+
+/// External signals and suppressed context sources share this table: they
+/// render as the same row (dot, label, state) and differ only by `group`.
+model MissionSignal {
+  id        String @id @default(uuid())
+  missionId String
+
+  key   String
+  label String
+  group MissionSignalGroup
+  state MissionSignalState
+
+  updatedAt DateTime @updatedAt
+
+  mission Mission @relation(fields: [missionId], references: [id], onDelete: Cascade)
+
+  @@unique([missionId, key])
+  @@index([missionId, group])
+  @@map("mission_signals")
+}
+
+enum MissionSignalGroup {
+  EXTERNAL
+  SUPPRESSION
+}
+
+enum MissionSignalState {
+  HELD
+  BLOCKED
+  WATCHING
+  FILTERED
+  THROTTLED
+  DEGRADED
+}
+
+/// Solution-path search space. Separate from GraphNode/GraphEdge because those
+/// model the user's durable knowledge graph, whereas these are throwaway
+/// per-mission search state with a relevance classification.
+model MissionPathNode {
+  id        String @id @default(uuid())
+  missionId String
+
+  label     String
+  relevance PathRelevance @default(EXPLORING)
+  /// Normalized 0–1 layout hints; the canvas animates around them.
+  x         Float
+  y         Float
+  score     Float         @default(0)
+
+  createdAt DateTime @default(now())
+
+  mission  Mission           @relation(fields: [missionId], references: [id], onDelete: Cascade)
+  outgoing MissionPathEdge[] @relation("MissionPathSource")
+  incoming MissionPathEdge[] @relation("MissionPathTarget")
+
+  @@index([missionId])
+  @@map("mission_path_nodes")
+}
+
+model MissionPathEdge {
+  id        String @id @default(uuid())
+  missionId String
+  sourceId  String
+  targetId  String
+
+  relevance PathRelevance @default(EXPLORING)
+
+  mission Mission         @relation(fields: [missionId], references: [id], onDelete: Cascade)
+  source  MissionPathNode @relation("MissionPathSource", fields: [sourceId], references: [id], onDelete: Cascade)
+  target  MissionPathNode @relation("MissionPathTarget", fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceId, targetId])
+  @@index([missionId])
+  @@map("mission_path_edges")
+}
+
+enum PathRelevance {
+  RELEVANT
+  EXPLORING
+  PRUNED
+}

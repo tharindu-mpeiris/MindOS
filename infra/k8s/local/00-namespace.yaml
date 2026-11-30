@@ -1,0 +1,9 @@
+# Everything for the local stack lives in one namespace, so `kubectl delete
+# namespace mindos-local` is a complete, reliable reset.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mindos-local
+  labels:
+    app.kubernetes.io/part-of: mindos
+    mindos.dev/env: local

@@ -1,0 +1,428 @@
+@import 'tailwindcss';
+
+/* ───────────────────────────────────────────────────────────
+   MINDOS Mission Control — design tokens.
+
+   Dark-only, cold, instrument-panel palette, carried over unchanged from the
+   previous client. Three ideas hold it together:
+
+   1. The accent is stored as raw HSL *channels* (`--accent-hsl: 187 85% 53%`),
+      not a finished color, so everything tinted by it composes those channels
+      with its own alpha — and re-tinting the whole HUD is one variable write on
+      the shell.
+
+      It is one three-part value rather than three properties on purpose. A
+      custom property that composes others is substituted in the scope where it
+      is *declared*, so splitting it would make an override further down the
+      tree inherit an already-resolved value and change nothing.
+
+   2. State colors are named by meaning (ok / warn / danger / idle / info),
+      never by hue. Components take a `Tone` and look it up through
+      `lib/hud-tone.ts`; no component hardcodes a color.
+
+   3. The semantic names (--primary, --border, --surface-*, …) are re-pointed at
+      this ramp rather than duplicated, so every surface inherits the palette.
+   ─────────────────────────────────────────────────────────── */
+
+:root {
+  /* ── Accent channels ────────────────────────────────────────────────────
+     Default cyan (#22d3ee). Re-declare this one property anywhere in the tree
+     and every accented surface below it follows. */
+  --accent-hsl: 187 85% 53%;
+
+  /* Signal blue — the accent's cooler sibling (#38bdf8), used for grid lines,
+     hairlines, and anything that must sit *behind* the accent. */
+  --signal-hsl: 199 89% 60%;
+
+  /* ── Ground ─────────────────────────────────────────────────────────────
+     A single near-black with a blue cast (#03070f). Depth comes from
+     translucent panels over it, not from an elevation ladder — that is what
+     makes the backdrop gradients read through the chrome. */
+  --hud-void: 213 68% 4%;
+  --hud-deep: 209 62% 7%;
+
+  /* Panel gradient stops. Panels are translucent by design; the scanline and
+     grid must stay faintly visible through them. */
+  --hud-panel-from: 209 62% 10%;
+  --hud-panel-to: 209 65% 6%;
+  --hud-panel-alpha-from: 0.72;
+  --hud-panel-alpha-to: 0.62;
+
+  /* Hairlines and decoration. */
+  --hud-line: var(--signal-hsl);
+  --hud-line-alpha: 0.2;
+  --hud-grid-alpha: 0.045;
+
+  /* ── Text ramp ──────────────────────────────────────────────────────────
+     Four steps, cold-biased. `--hud-label` is the mono micro-caption that
+     titles every panel; it is deliberately the quietest of the four. */
+  --hud-text: 213 94% 90%;
+  --hud-text-strong: 204 100% 97%;
+  --hud-text-dim: 213 97% 87%;
+  --hud-label: 199 95% 74%;
+
+  /* ── States ─────────────────────────────────────────────────────────────
+     Named by meaning. `lib/hud-tone.ts` is the only consumer. */
+  --state-ok: 142 69% 58%;
+  --state-warn: 43 96% 56%;
+  --state-danger: 0 91% 71%;
+  --state-idle: 215 20% 65%;
+  --state-info: 258 90% 76%;
+
+  /* ── Semantic aliases ───────────────────────────────────────────────────
+     Re-pointed at the ramp above rather than given their own values. */
+  --background: var(--hud-void);
+  --foreground: var(--hud-text);
+
+  --surface-1: 209 62% 6%;
+  --surface-2: 209 58% 9%;
+  --surface-3: 209 52% 13%;
+
+  --card: 209 62% 7%;
+  --muted: 209 40% 14%;
+  --muted-foreground: 213 30% 62%;
+
+  --primary: var(--accent-hsl);
+  --primary-2: var(--signal-hsl);
+  --primary-foreground: 205 90% 6%;
+
+  --secondary: 209 45% 12%;
+  --destructive: var(--state-danger);
+  --success: var(--state-ok);
+  --warning: var(--state-warn);
+
+  --border: 199 55% 18%;
+  --input: 209 45% 11%;
+  --ring: var(--accent-hsl);
+
+  /* Instrument chrome is tighter than a general-purpose workspace's 12px. */
+  --radius: 0.625rem;
+
+  /* Glass recipe — one definition, used by every floating surface. */
+  --glass-bg: 209 62% 6%;
+  --glass-alpha: 0.72;
+  --glass-blur: 16px;
+}
+
+/*
+  `@theme inline` rather than `@theme`, and the distinction is load-bearing.
+
+  Plain `@theme` emits `--color-accent2: hsl(var(--accent-hsl))` and makes
+  `bg-accent2` resolve to `var(--color-accent2)` — whose value was already
+  substituted at `:root`. Overriding `--accent-hsl` on the shell would then
+  change nothing. `inline` substitutes the declaration into the utility itself,
+  so `bg-accent2` becomes `hsl(var(--accent-hsl))` and resolves at the element
+  that uses it. That is what keeps a per-mission re-tint working.
+
+  Opacity modifiers (`border-hud-line/20`) need no special handling in v4 —
+  they compile to `color-mix()`, which composes any CSS color.
+*/
+@theme inline {
+  /* Instrument palette. */
+  --color-accent2: hsl(var(--accent-hsl));
+  --color-signal: hsl(var(--signal-hsl));
+
+  --color-hud-void: hsl(var(--hud-void));
+  --color-hud-deep: hsl(var(--hud-deep));
+  --color-hud-line: hsl(var(--hud-line));
+  --color-hud-text: hsl(var(--hud-text));
+  --color-hud-strong: hsl(var(--hud-text-strong));
+  --color-hud-dim: hsl(var(--hud-text-dim));
+  --color-hud-label: hsl(var(--hud-label));
+
+  /* Named by meaning, never by hue. */
+  --color-state-ok: hsl(var(--state-ok));
+  --color-state-warn: hsl(var(--state-warn));
+  --color-state-danger: hsl(var(--state-danger));
+  --color-state-idle: hsl(var(--state-idle));
+  --color-state-info: hsl(var(--state-info));
+
+  /* Semantic aliases. */
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+  --color-card: hsl(var(--card));
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-primary: hsl(var(--primary));
+  --color-primary-2: hsl(var(--primary-2));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-secondary: hsl(var(--secondary));
+  --color-destructive: hsl(var(--destructive));
+  --color-success: hsl(var(--success));
+  --color-warning: hsl(var(--warning));
+  --color-surface-1: hsl(var(--surface-1));
+  --color-surface-2: hsl(var(--surface-2));
+  --color-surface-3: hsl(var(--surface-3));
+
+  /* ── Type ───────────────────────────────────────────────────────────────
+     Manrope carries the wordmark and the orb's letter-spaced legend — never
+     body copy, which stays on the sans stack. The mono stack is a system one:
+     a webfont for telemetry digits would cost a round trip to save nothing
+     legible. */
+  --font-sans: Inter, system-ui, sans-serif;
+  --font-brand: Manrope, Inter, system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --radius-lg: var(--radius);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+
+  --shadow-glass: 0 16px 48px -12px hsl(213 68% 2% / 0.7);
+  --shadow-glass-sm: 0 8px 24px -8px hsl(213 68% 2% / 0.6);
+  --shadow-glow:
+    0 0 0 1px hsl(var(--primary) / 0.3), 0 0 24px -4px hsl(var(--primary) / 0.4);
+  /* Emitter glow for live indicators — beacons, gauge dots, the eyes. */
+  --shadow-hud-glow: 0 0 12px 3px hsl(var(--accent-hsl) / 0.7);
+
+  /* ── Motion ─────────────────────────────────────────────────────────────
+     Five primitives cover every animated element. All are opacity/transform
+     only, so none of them triggers layout. Speeds are variables where one
+     element needs slowing without a new keyframe. */
+  --animate-fade-in: fade-in 0.2s ease-out;
+  --animate-scale-in: scale-in 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-slide-up: slide-up 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-hud-pulse: hud-pulse 1.4s ease-in-out infinite;
+  --animate-hud-ring: hud-ring 2.2s ease-out infinite;
+  --animate-hud-spin: hud-spin var(--hud-spin-speed, 12s) linear infinite;
+  --animate-hud-scan: hud-scan 9s linear infinite;
+  --animate-hud-blink: hud-blink 5s ease-in-out infinite;
+
+  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes hud-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes hud-ring {
+  0% {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  100% {
+    transform: scale(1.8);
+    opacity: 0;
+  }
+}
+
+@keyframes hud-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes hud-scan {
+  0% {
+    transform: translateY(-100%);
+  }
+  100% {
+    transform: translateY(1000%);
+  }
+}
+
+/* The robot's blink: 8% of the cycle, so it reads as alive rather than as a
+   flicker. */
+@keyframes hud-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+
+@layer base {
+  * {
+    border-color: hsl(var(--border));
+  }
+
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+    text-rendering: optimizeLegibility;
+
+    /* Sideways scroll is always a bug here — the HUD's glows and rings
+       deliberately overhang their panels, and any one of them could otherwise
+       widen the page. Vertical scroll is *not* suppressed: Mission Control
+       stacks its columns below 1280px and is taller than the viewport then. */
+    overflow-x: hidden;
+  }
+
+  /* Tabular figures wherever numbers are read against each other: without
+     this, a counter ticking 1→8 shifts the layout of the row it sits in. */
+  .font-mono {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Visible, consistent focus ring for keyboard users only. */
+  :focus-visible {
+    outline: none;
+    box-shadow:
+      0 0 0 2px hsl(var(--background)),
+      0 0 0 4px hsl(var(--ring));
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  /* ── The panel recipe ──────────────────────────────────────────────────
+     Every instrument panel in the HUD is this. Defined once in CSS and worn by
+     one component (`molecules/hud-panel.tsx`). */
+  .hud-panel {
+    background-image: linear-gradient(
+      180deg,
+      hsl(var(--hud-panel-from) / var(--hud-panel-alpha-from)),
+      hsl(var(--hud-panel-to) / var(--hud-panel-alpha-to))
+    );
+    border: 1px solid hsl(var(--hud-line) / var(--hud-line-alpha));
+    border-radius: var(--radius);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+
+  /* Horizontal variant for the header and footer rails. */
+  .hud-rail {
+    background-image: linear-gradient(
+      90deg,
+      hsl(var(--hud-panel-from) / 0.85),
+      hsl(var(--hud-panel-to) / 0.6)
+    );
+    border: 1px solid hsl(var(--hud-line) / 0.22);
+    border-radius: var(--radius);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+
+  /* Backdrop: the deep radial wash the whole HUD floats on. */
+  .hud-ground {
+    background-image:
+      radial-gradient(
+        ellipse 70% 60% at 50% 0%,
+        hsl(var(--signal-hsl) / 0.14),
+        transparent 65%
+      ),
+      radial-gradient(
+        ellipse 50% 50% at 85% 90%,
+        hsl(var(--accent-hsl) / 0.1),
+        transparent 60%
+      );
+    background-color: hsl(var(--hud-void));
+  }
+
+  /* Survey grid. Decorative — always paired with aria-hidden. */
+  .hud-grid {
+    background-image:
+      linear-gradient(
+        hsl(var(--signal-hsl) / var(--hud-grid-alpha)) 1px,
+        transparent 1px
+      ),
+      linear-gradient(
+        90deg,
+        hsl(var(--signal-hsl) / var(--hud-grid-alpha)) 1px,
+        transparent 1px
+      );
+    background-size: 46px 46px;
+  }
+
+  /* Frosted surface for panels, modals, rails, and floating controls. */
+  .glass {
+    background-color: hsl(var(--glass-bg) / var(--glass-alpha));
+    backdrop-filter: blur(var(--glass-blur)) saturate(160%);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(160%);
+  }
+
+  /* The two "commit" affordances are the only places the accent appears as a
+     filled gradient. */
+  .bg-brand-gradient {
+    background-image: linear-gradient(
+      135deg,
+      hsl(var(--accent-hsl)),
+      hsl(var(--signal-hsl))
+    );
+  }
+
+  /* A hairline top highlight sells the "pane of glass" read. */
+  .glass-edge {
+    box-shadow:
+      inset 0 1px 0 0 hsl(0 0% 100% / 0.06),
+      0 16px 48px -12px hsl(213 68% 2% / 0.7);
+  }
+
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--border));
+    border-radius: 9999px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}

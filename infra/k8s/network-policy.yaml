@@ -1,0 +1,103 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# NetworkPolicy — the single control the entire security model rests on.
+#
+# apps/api performs NO authentication and NO authorization: every request
+# resolves to the local user (see docs/architecture/08-security.md). There is no
+# credential to steal because there is no credential. That is a legitimate
+# architecture for a self-hosted single-user system ONLY if the network boundary
+# is real.
+#
+# Anyone who can reach port 4000 has full control of the knowledge base, can
+# execute every registered tool, and can read every stored integration
+# credential. This file is not defence in depth — it is the defence.
+# ─────────────────────────────────────────────────────────────────────────────
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api
+  namespace: mindos
+spec:
+  podSelector:
+    matchLabels: { app: api }
+  policyTypes: [Ingress, Egress]
+
+  ingress:
+    # Only the web front-end and the voice worker may reach the API.
+    - from:
+        - podSelector:
+            matchLabels: { app: web }
+        - podSelector:
+            matchLabels: { app: voice }
+      ports:
+        - port: 4000
+          protocol: TCP
+
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: { app: ai }
+      ports:
+        - port: 8000
+          protocol: TCP
+
+    # DNS.
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+      ports:
+        - port: 53
+          protocol: UDP
+
+    - to:
+        - namespaceSelector:
+            matchLabels: { name: observability }
+      ports:
+        - port: 4318
+          protocol: TCP
+
+    # Outbound HTTPS to the internet (model provider, LiveKit) but NO lateral
+    # movement into private ranges. This is the exfiltration control: a tool
+    # induced by prompt injection into leaking data has nowhere internal to
+    # send it, and RFC1918 destinations are unreachable.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.169.254/32 # cloud instance metadata
+      ports:
+        - port: 443
+          protocol: TCP
+---
+# The AI service is never reachable from outside the cluster.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ai
+  namespace: mindos
+spec:
+  podSelector:
+    matchLabels: { app: ai }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app: api }
+        - podSelector:
+            matchLabels: { app: worker }
+      ports:
+        - port: 8000
+          protocol: TCP
+---
+# Default deny for the namespace. Without this, a pod with no matching policy
+# is fully open — the allow-lists above only constrain pods they select.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: mindos
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]

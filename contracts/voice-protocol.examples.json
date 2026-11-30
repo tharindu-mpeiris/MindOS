@@ -1,0 +1,78 @@
+{
+  "//": "The voice RPC contract between MindOs.Voice (sender) and MindOs.UI (executor), as examples both sides test against. Every entry under valid must be accepted and every entry under invalid refused, by app/protocol.py and by src/features/voice/lib/protocol.ts. Change this file first, then both sides, then run both contract tests.",
+  "rpcMethod": "mindos.command",
+  "valid": {
+    "commands": [
+      { "kind": "screen" },
+      { "kind": "click", "target": "e3" },
+      { "kind": "click", "target": "Sign out", "confirmed": true },
+      { "kind": "fill", "target": "Title", "value": "Recon sweep" },
+      { "kind": "fill", "target": "e2", "value": "Map the routes", "submit": true },
+      { "kind": "select", "target": "Accent", "option": "Cyan" },
+      { "kind": "check", "target": "Map routes", "checked": true },
+      { "kind": "key", "key": "Enter" },
+      { "kind": "key", "key": "Escape" },
+      { "kind": "scroll", "direction": "down" },
+      { "kind": "scroll", "direction": "top" },
+      { "kind": "action", "name": "mission.advance" },
+      { "kind": "action", "name": "mission.set_objective", "args": { "objective": "2", "status": "done" } },
+      { "kind": "action", "name": "mission.abort", "args": {}, "confirmed": true },
+      { "kind": "end" },
+      { "kind": "end", "reason": "goodbye" }
+    ],
+    "results": [
+      { "ok": true, "message": "Ending the voice session." },
+      { "ok": false, "message": "There is nothing called \"x\" on this screen." },
+      {
+        "ok": false,
+        "message": "\"Sign out\" cannot be undone.",
+        "needsConfirmation": "Sign out — are you sure?"
+      },
+      {
+        "ok": true,
+        "message": "Clicked \"Advance phase\".",
+        "data": { "phase": "SCAN" },
+        "screen": {
+          "title": "MINDOS Mission Control",
+          "path": "/",
+          "dialog": "Confirm abort",
+          "headings": ["Recon sweep"],
+          "messages": [],
+          "context": ["Mission \"Recon sweep\" is running."],
+          "elements": [
+            { "ref": "e1", "role": "button", "name": "Advance phase" },
+            { "ref": "e2", "role": "button", "name": "Sign out", "danger": true },
+            { "ref": "e3", "role": "textbox", "name": "API key", "manualOnly": true },
+            { "ref": "e4", "role": "checkbox", "name": "Map routes", "checked": false, "disabled": true },
+            { "ref": "e5", "role": "combobox", "name": "Accent", "value": "Cyan", "options": ["Cyan", "Amber"] }
+          ],
+          "truncated": false,
+          "actions": [
+            {
+              "name": "mission.set_objective",
+              "description": "Change one objective.",
+              "params": { "objective": "label or number", "status": "done or queued" }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "invalid": {
+    "commands": [
+      {},
+      { "kind": "teleport" },
+      { "kind": "click" },
+      { "kind": "click", "target": "" },
+      { "kind": "click", "target": "e1", "confirmed": "yes" },
+      { "kind": "fill", "target": "Title" },
+      { "kind": "key", "key": "Delete" },
+      { "kind": "scroll", "direction": "sideways" },
+      { "kind": "check", "target": "x", "checked": "on" },
+      { "kind": "action", "name": "mission.advance", "args": ["not", "an", "object"] },
+      { "kind": "click", "target": "e1", "unexpected": true },
+      "screen",
+      null
+    ]
+  }
+}

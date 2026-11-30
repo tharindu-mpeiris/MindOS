@@ -1,0 +1,66 @@
+{
+  "root": true,
+  "parser": "@typescript-eslint/parser",
+  "parserOptions": {
+    "sourceType": "module",
+    "ecmaVersion": 2022
+  },
+  "plugins": ["@typescript-eslint"],
+  "extends": ["eslint:recommended", "plugin:@typescript-eslint/recommended"],
+  "env": { "node": true, "jest": true },
+  "ignorePatterns": ["dist", "node_modules", "*.js"],
+  "rules": {
+    "@typescript-eslint/no-explicit-any": "warn",
+    "@typescript-eslint/no-unused-vars": [
+      "error",
+      { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }
+    ],
+    "@typescript-eslint/no-non-null-assertion": "off"
+  },
+  "overrides": [
+    {
+      "files": ["src/modules/*/domain/**/*.ts", "src/modules/*/application/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/infrastructure/**", "**/presentation/**"],
+                "message": "Dependency rule: domain and application must not import infrastructure or presentation. Depend on a port instead."
+              },
+              {
+                "group": ["@prisma/client", "@mindos/database"],
+                "message": "Only infrastructure/ may import Prisma. Use a repository port so use cases stay testable without a database."
+              },
+              {
+                "group": ["@nestjs/websockets", "socket.io"],
+                "message": "Transport belongs in presentation/. Application code should not know it is being called over a socket."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/modules/*/domain/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/infrastructure/**", "**/application/**", "**/presentation/**"],
+                "message": "domain/ depends on nothing. Nothing flows inward."
+              },
+              {
+                "group": ["@prisma/client", "@mindos/database", "openai", "ioredis"],
+                "message": "domain/ must stay framework-free and I/O-free — that is what makes it exhaustively unit-testable."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

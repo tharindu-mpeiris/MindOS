@@ -1,0 +1,16 @@
+node_modules/
+dist/
+dist-ssr/
+
+# Local environment overrides. .env.example is committed; actual values are not.
+.env
+.env.local
+.env.*.local
+
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+.vite/
+node_modules/.tmp/

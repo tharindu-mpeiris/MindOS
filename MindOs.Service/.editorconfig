@@ -1,0 +1,82 @@
+# MindOs.Service — code style.
+#
+# Only the settings that the build enforces or that differ from the C# defaults
+# are listed. EnforceCodeStyleInBuild is on, so an IDE0xxx violation here is a
+# build error, not a suggestion.
+
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+indent_style = space
+trim_trailing_whitespace = true
+
+[*.{cs,csproj,props,targets,json,yml,yaml}]
+indent_size = 2
+
+[*.cs]
+indent_size = 4
+max_line_length = 120
+
+# ── Usings ───────────────────────────────────────────────────────────────────
+csharp_using_directive_placement = outside_namespace:error
+dotnet_sort_system_directives_first = true
+dotnet_separate_import_directive_groups = false
+
+# ── Modern language features ─────────────────────────────────────────────────
+# File-scoped namespaces: one less level of indentation in every file.
+csharp_style_namespace_declarations = file_scoped:error
+csharp_style_var_for_built_in_types = false:suggestion
+csharp_style_var_when_type_is_apparent = true:suggestion
+csharp_style_expression_bodied_methods = when_on_single_line:suggestion
+csharp_style_expression_bodied_properties = when_on_single_line:suggestion
+csharp_prefer_braces = true:error
+csharp_style_prefer_pattern_matching = true:suggestion
+csharp_style_prefer_primary_constructors = false:suggestion
+
+# ── Explicitness ─────────────────────────────────────────────────────────────
+# for_non_interface_members, not always: interface members are implicitly
+# public, and spelling that out on every one adds noise without adding meaning.
+dotnet_style_require_accessibility_modifiers = for_non_interface_members:error
+dotnet_style_readonly_field = true:warning
+csharp_prefer_static_local_function = true:warning
+csharp_style_prefer_readonly_struct = true:suggestion
+
+# ── Naming ───────────────────────────────────────────────────────────────────
+dotnet_naming_rule.interfaces_start_with_i.severity = error
+dotnet_naming_rule.interfaces_start_with_i.symbols = interface_symbols
+dotnet_naming_rule.interfaces_start_with_i.style = prefix_with_i
+
+dotnet_naming_symbols.interface_symbols.applicable_kinds = interface
+dotnet_naming_style.prefix_with_i.required_prefix = I
+dotnet_naming_style.prefix_with_i.capitalization = pascal_case
+
+dotnet_naming_rule.private_fields_are_underscore_camel.severity = error
+dotnet_naming_rule.private_fields_are_underscore_camel.symbols = private_field_symbols
+dotnet_naming_rule.private_fields_are_underscore_camel.style = underscore_camel
+
+dotnet_naming_symbols.private_field_symbols.applicable_kinds = field
+dotnet_naming_symbols.private_field_symbols.applicable_accessibilities = private
+dotnet_naming_style.underscore_camel.required_prefix = _
+dotnet_naming_style.underscore_camel.capitalization = camel_case
+
+# ── Generated code ───────────────────────────────────────────────────────────
+# EF Core writes the migration files and rewrites them on every `migrations
+# add`, so hand-formatting them to satisfy the style rules would be undone and
+# the warnings would come straight back. `generated_code = true` is the
+# EditorConfig key Roslyn reads for exactly this, and it is scoped to the
+# migrations folder only — everything hand-written stays fully enforced.
+[**/Persistence/Migrations/*.cs]
+generated_code = true
+dotnet_analyzer_diagnostic.severity = none
+dotnet_diagnostic.IDE0161.severity = none
+dotnet_diagnostic.CA1861.severity = none
+
+# ── Async ────────────────────────────────────────────────────────────────────
+# CA2007 (ConfigureAwait) stays off. It guards against deadlocking a caller
+# that has a synchronisation context; ASP.NET Core has none, and this solution
+# runs nowhere else, so enforcing it would add ceremony to every await for no
+# behavioural gain.
+dotnet_diagnostic.CA2007.severity = none

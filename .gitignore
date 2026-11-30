@@ -1,0 +1,82 @@
+# ═══════════════════════════════════════════════════════════════════════════
+#  MindOS — repository ignore rules
+#  Grouped by stack. Each project may add its own .gitignore for specifics.
+# ═══════════════════════════════════════════════════════════════════════════
+
+# ── Secrets & local environment ─────────────────────────────────────────────
+# Real values live in .env files, .NET user-secrets or the deployment
+# environment — never in the repository. Templates (*.example) are committed.
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pfx
+*.p12
+*.pem
+*.key
+secrets.json
+
+# ── .NET (MindOs.Service) ───────────────────────────────────────────────────
+[Bb]in/
+[Oo]bj/
+TestResults/
+*.user
+*.suo
+*.rsuser
+.vs/
+*.trx
+coverage*.json
+coverage*.xml
+*.coverage
+
+# ── Node / frontend (MindOs.UI, legacy apps) ────────────────────────────────
+node_modules/
+.pnpm-store/
+dist/
+dist-ssr/
+build/
+.next/
+out/
+.vite/
+*.tsbuildinfo
+.turbo/
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ── Python (MindOs.Voice, legacy ai service) ────────────────────────────────
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ── Generated code ──────────────────────────────────────────────────────────
+packages/database/generated/
+# Kubernetes manifests rendered with the current image tag by
+# scripts/build-and-deploy.ps1 — generated output, not source.
+infra/k8s/local/.rendered/
+
+# ── Local data ──────────────────────────────────────────────────────────────
+logs/
+*.log
+uploads/
+storage/
+coverage/
+
+# ── Editors, tools & OS ─────────────────────────────────────────────────────
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+# Claude Code: personal settings stay local; shared launch config is committed.
+.claude/settings.local.json
+graphify-out/
