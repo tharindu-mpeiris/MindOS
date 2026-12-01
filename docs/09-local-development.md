@@ -13,6 +13,25 @@
 
 ---
 
+## Everything in containers
+
+The quickest way to run the whole platform is the `mindos` Compose project:
+
+```bash
+cp .env.example .env      # set AUTH_SIGNING_KEY at minimum
+docker compose up -d --build
+```
+
+The UI is at `http://localhost:5173` and the API at `http://localhost:5080`. Migrations
+run automatically in the one-shot `mindos-migrate` container, which also creates the
+`mindos_service` database if it is missing. The API waits for that container to
+succeed. The API runs with `ASPNETCORE_ENVIRONMENT=Production`, so Scalar is not
+exposed. Run the API from the IDE (below) when you need it.
+
+The rest of this guide runs the apps outside containers, for debugging and hot reload.
+
+---
+
 ## First run
 
 ### 1. Data plane

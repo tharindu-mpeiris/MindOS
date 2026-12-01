@@ -20,6 +20,12 @@ out
 .turbo
 **/.turbo
 
+# .NET build output — Windows paths in obj/ break a Linux restore
+**/bin
+**/obj
+**/TestResults
+**/*.user
+
 # Prisma client is regenerated during the image build
 packages/database/generated
 
@@ -35,10 +41,14 @@ venv
 .ruff_cache
 **/*.egg-info
 
-# Secrets — injected at runtime as a Kubernetes Secret, never baked into an image
+# Secrets — injected at runtime, never baked into an image. The **/ forms
+# matter: a bare ".env" only matches the root, and MindOs.UI/.env would
+# otherwise be copied into the UI build.
 .env
 .env.*
-!.env.example
+**/.env
+**/.env.*
+!**/.env.example
 
 # Local-only / irrelevant to a build
 .git

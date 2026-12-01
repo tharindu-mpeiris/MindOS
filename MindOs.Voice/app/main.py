@@ -93,7 +93,7 @@ async def entrypoint(ctx: JobContext) -> None:
 def _report_telemetry(ctx: JobContext, session: AgentSession[None], voice_session_id: str) -> None:
     """Report each finished reply and the session's end to MindOs.Service."""
     reporter = SessionReporter(
-        api_url=settings.api_url,
+        api_url=settings.service_url,
         token=settings.internal_service_token,
         voice_session_id=voice_session_id,
     )
@@ -181,7 +181,12 @@ def _spawn(coroutine: Coroutine[Any, Any, None]) -> None:
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
-    if not settings.configured:
+    # Only commands that connect to LiveKit need credentials. download-files
+    # fetches model weights and runs at image build time, where no secrets
+    # exist; --help likewise needs none.
+    connects = any(command in sys.argv[1:] for command in ("start", "dev", "connect", "console"))
+
+    if connects and not settings.configured:
         logger.error(
             "voice worker not configured — set LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET"
         )

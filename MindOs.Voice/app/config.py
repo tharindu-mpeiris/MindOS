@@ -88,7 +88,9 @@ class Settings(BaseSettings):
     # Per-reply latency, interruptions and the session ending. Both must be
     # set (the token equals Voice:InternalToken in the service) or nothing is
     # reported and the conversation is unaffected.
-    api_url: str = "http://localhost:5080"
+    # SERVICE_URL, not API_URL: the shared .env already uses API_URL for the
+    # legacy NestJS API on port 4000.
+    service_url: str = "http://localhost:5080"
     internal_service_token: str = ""
 
     # ── Operations ───────────────────────────────────────────────────────────

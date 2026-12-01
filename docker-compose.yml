@@ -1,16 +1,28 @@
-# MindOS — local development data plane + services.
-# For dev you typically run only `postgres` and `redis` here and run
-# apps with `pnpm dev`. The api/ai/web services are included for a full
-# containerized run and as the basis for the production compose file.
+# MindOS — the whole platform in containers, grouped under the "mindos" project.
+#
+#   docker compose up -d --build        everything → http://localhost:5173
+#   docker compose up -d postgres redis only the data plane, for running the
+#                                       apps from your IDE instead
+#   docker compose logs -f service      follow one service
+#   docker compose down                 stop (data is kept in named volumes)
+#
+# Configuration and secrets come from the repo-root .env (see .env.example).
+# Nothing secret is baked into an image.
+
+name: mindos
+
+x-postgres-credentials: &pg
+  POSTGRES_USER: ${POSTGRES_USER:-mindos}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mindos_dev_password}
 
 services:
+  # ── Data plane ────────────────────────────────────────────────────────────
   postgres:
     image: pgvector/pgvector:pg16
     container_name: mindos-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-mindos}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mindos_dev_password}
+      <<: *pg
       POSTGRES_DB: ${POSTGRES_DB:-mindos}
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
@@ -18,10 +30,10 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mindos} -d ${POSTGRES_DB:-mindos}"]
-      interval: 10s
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mindos}"]
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
 
   redis:
     image: redis:7-alpine
@@ -34,60 +46,103 @@ services:
       - redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
 
-  api:
+  # ── Schema ────────────────────────────────────────────────────────────────
+  # Applies EF Core migrations once, then exits. The API waits for it, so it
+  # never starts against an old schema and never migrates on boot itself.
+  migrate:
     build:
       context: .
-      dockerfile: apps/api/Dockerfile
-    container_name: mindos-api
-    restart: unless-stopped
-    profiles: ["full"]
+      dockerfile: MindOs.Service/Dockerfile
+      target: migrator
+    image: mindos/migrate:local
+    container_name: mindos-migrate
+    restart: "no"
+    command:
+      - --connection
+      - Host=postgres;Port=5432;Database=${SERVICE_DB:-mindos_service};Username=${POSTGRES_USER:-mindos};Password=${POSTGRES_PASSWORD:-mindos_dev_password}
     depends_on:
       postgres:
         condition: service_healthy
+
+  # ── Backend ───────────────────────────────────────────────────────────────
+  service:
+    build:
+      context: .
+      dockerfile: MindOs.Service/Dockerfile
+      target: runtime
+    image: mindos/service:local
+    container_name: mindos-service
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
     environment:
-      NODE_ENV: production
-      DATABASE_URL: postgresql://${POSTGRES_USER:-mindos}:${POSTGRES_PASSWORD:-mindos_dev_password}@postgres:5432/${POSTGRES_DB:-mindos}?schema=public
-      REDIS_URL: redis://redis:6379
-      AI_SERVICE_URL: http://ai:8000
+      ASPNETCORE_ENVIRONMENT: Production
+      Database__ConnectionString: Host=postgres;Port=5432;Database=${SERVICE_DB:-mindos_service};Username=${POSTGRES_USER:-mindos};Password=${POSTGRES_PASSWORD:-mindos_dev_password}
+      Cache__ConnectionString: redis:6379
+      Authentication__Issuer: http://localhost:${SERVICE_PORT:-5080}
+      Authentication__SigningKey: ${AUTH_SIGNING_KEY:?Set AUTH_SIGNING_KEY in .env (32+ random bytes)}
+      Authentication__Google__ClientId: ${GOOGLE_CLIENT_ID:-}
+      Authentication__Google__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
+      Authentication__Microsoft__ClientId: ${MICROSOFT_CLIENT_ID:-}
+      Authentication__Microsoft__ClientSecret: ${MICROSOFT_CLIENT_SECRET:-}
+      Authentication__Microsoft__Tenant: ${MICROSOFT_TENANT:-common}
+      ClientApp__BaseUrl: http://localhost:${UI_PORT:-5173}
+      Cors__AllowedOrigins__0: http://localhost:${UI_PORT:-5173}
+      Gemini__ApiKey: ${GEMINI_API_KEY:-}
+      Voice__Url: ${LIVEKIT_URL:-}
+      Voice__ApiKey: ${LIVEKIT_API_KEY:-}
+      Voice__ApiSecret: ${LIVEKIT_API_SECRET:-}
+      Voice__InternalToken: ${INTERNAL_SERVICE_TOKEN:-}
     ports:
-      - "${API_PORT:-4000}:4000"
+      - "${SERVICE_PORT:-5080}:8080"
 
-  ai:
-    build:
-      context: ./apps/ai
-      dockerfile: Dockerfile
-    container_name: mindos-ai
-    restart: unless-stopped
-    profiles: ["full"]
-    depends_on:
-      postgres:
-        condition: service_healthy
-    environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-mindos}:${POSTGRES_PASSWORD:-mindos_dev_password}@postgres:5432/${POSTGRES_DB:-mindos}
-      OPENAI_API_KEY: ${OPENAI_API_KEY}
-    ports:
-      - "${AI_SERVICE_PORT:-8000}:8000"
-
-  web:
+  # ── Frontend ──────────────────────────────────────────────────────────────
+  ui:
     build:
       context: .
-      dockerfile: apps/web/Dockerfile
-    container_name: mindos-web
+      dockerfile: MindOs.UI/Dockerfile
+      # Public client ids only — Vite inlines them into the bundle.
+      args:
+        VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+        VITE_MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+        VITE_MICROSOFT_TENANT: ${MICROSOFT_TENANT:-common}
+    image: mindos/ui:local
+    container_name: mindos-ui
     restart: unless-stopped
-    profiles: ["full"]
     depends_on:
-      - api
-    environment:
-      NODE_ENV: production
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000}
+      service:
+        condition: service_healthy
     ports:
-      - "${WEB_PORT:-3000}:3000"
+      - "${UI_PORT:-5173}:8080"
+
+  # ── Voice agent ───────────────────────────────────────────────────────────
+  # Registers with LiveKit and joins a room only when the service dispatches
+  # it. Exits with a clear message when LiveKit is not configured, so it is
+  # retried a few times rather than forever.
+  voice:
+    build:
+      context: .
+      dockerfile: MindOs.Voice/Dockerfile
+    image: mindos/voice:local
+    container_name: mindos-voice
+    restart: on-failure:5
+    depends_on:
+      service:
+        condition: service_healthy
+    environment:
+      LIVEKIT_URL: ${LIVEKIT_URL:-}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-}
+      SERVICE_URL: http://service:8080
 
 volumes:
   postgres_data:

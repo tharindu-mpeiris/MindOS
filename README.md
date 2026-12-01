@@ -278,7 +278,7 @@ sequenceDiagram
 
 | Area | Technology |
 |---|---|
-| Local services | Docker Compose: `pgvector/pgvector:pg16`, `redis:7-alpine` |
+| Containers | Docker Compose project `mindos`: multi-stage images for the API (aspnet:10.0, non-root), an EF migration bundle, the UI (nginx-unprivileged) and the voice agent (python:3.12-slim) |
 | Media | LiveKit Cloud, or self-hosted `livekit-server` |
 | CI | GitHub Actions |
 | Deployment (legacy stack) | Kubernetes manifests, Terraform (EKS, RDS) |
@@ -308,7 +308,7 @@ MindOS/
 │
 ├── contracts/                   cross-language contracts (voice RPC examples)
 ├── docs/                        architecture documentation — start at docs/README.md
-├── docker/ · docker-compose.yml PostgreSQL (pgvector) and Redis for local development
+├── docker/ · docker-compose.yml the full stack as the `mindos` Compose project
 │
 ├── apps/ · packages/            legacy NestJS / Next.js stack — the spec for slices not yet ported
 └── infra/                       legacy Kubernetes and Terraform
@@ -317,6 +317,37 @@ MindOS/
 ---
 
 ## Getting started
+
+### Quick start with Docker (recommended)
+
+Everything runs in containers under the **`mindos`** Compose project: PostgreSQL, Redis,
+a one-shot migrator, the API, the web client and the voice agent.
+
+```bash
+cp .env.example .env    # set AUTH_SIGNING_KEY, GOOGLE_CLIENT_ID, and the LiveKit and Gemini keys
+docker compose up -d --build
+```
+
+| Container | Image | URL / port | Role |
+|---|---|---|---|
+| `mindos-ui` | `mindos/ui:local` | http://localhost:5173 | nginx serving the SPA; proxies `/api` and `/hubs` |
+| `mindos-service` | `mindos/service:local` | http://localhost:5080 | ASP.NET Core API, SignalR, background sweeper |
+| `mindos-migrate` | `mindos/migrate:local` | runs once, then exits | Applies EF Core migrations before the API starts |
+| `mindos-voice` | `mindos/voice:local` | outbound to LiveKit | Voice agent worker |
+| `mindos-postgres` | `pgvector/pgvector:pg16` | 5432 | Database (volume `mindos_postgres_data`) |
+| `mindos-redis` | `redis:7-alpine` | 6379 | Cache (volume `mindos_redis_data`) |
+
+Startup order is enforced by health checks: postgres → migrate (must succeed) → service
+(healthy on `/health`) → ui and voice.
+
+```bash
+docker compose ps                 # status and health
+docker compose logs -f service    # follow one container
+docker compose down               # stop; data stays in the named volumes
+```
+
+To run the apps from your IDE instead, start only the data plane with
+`docker compose up -d postgres redis` and follow the steps below.
 
 ### Prerequisites
 
@@ -344,7 +375,7 @@ dotnet run --project src/MindOs.Service.Api
 
 The API runs at `http://localhost:5080` and applies migrations as described in
 [docs/09-local-development.md](docs/09-local-development.md). Interactive API docs are
-at `/scalar` in development.
+at `/scalar/v1` in development.
 
 ### 3. Run the web client
 
@@ -399,7 +430,7 @@ environment variables (`Section__Key` for .NET).
 | `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | Worker registration |
 | `GEMINI_API_KEY` | Direct Gemini calls; without it, routed through LiveKit Inference |
 | `INTERNAL_SERVICE_TOKEN` | Reports turn stats and session ends to the API |
-| `API_URL` | MindOs.Service base URL (default `http://localhost:5080`) |
+| `SERVICE_URL` | MindOs.Service base URL (default `http://localhost:5080`) |
 
 ### MindOs.UI (`.env.local`)
 
