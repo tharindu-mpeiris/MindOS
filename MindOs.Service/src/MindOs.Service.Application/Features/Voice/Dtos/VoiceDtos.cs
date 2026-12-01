@@ -37,12 +37,10 @@ public sealed record VoiceSessionGrantDto(
 /// <param name="UserName">First name to address the user by, if known.</param>
 /// <param name="Locale">Spoken locale, such as <c>en-US</c>.</param>
 /// <param name="TimeZone">IANA time zone of the browser, for a natural greeting.</param>
-/// <param name="Model">The language model the agent should reason with.</param>
 public sealed record VoiceAgentMetadata(
     Guid VoiceSessionId,
     Guid AgentSessionId,
     string UserIdentity,
     string? UserName,
     string Locale,
-    string? TimeZone,
-    string Model);
+    string? TimeZone);

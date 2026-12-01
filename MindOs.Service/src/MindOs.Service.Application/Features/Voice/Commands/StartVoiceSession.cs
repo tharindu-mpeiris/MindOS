@@ -131,8 +131,7 @@ internal sealed partial class StartVoiceSessionHandler
             identity,
             FirstName(user?.Name),
             voice.Locale,
-            string.IsNullOrWhiteSpace(command.TimeZone) ? null : command.TimeZone,
-            agent.Value.Model);
+            string.IsNullOrWhiteSpace(command.TimeZone) ? null : command.TimeZone);
 
         var grant = _transport.IssueGrant(new VoiceGrantRequest(
             voice.RoomName,

@@ -18,7 +18,6 @@ def test_camel_cased_fields_from_dotnet_are_read() -> None:
             "userName": "Jane",
             "locale": "en-GB",
             "timeZone": "Europe/London",
-            "model": "gemini-3.5-flash",
         }
     )
 
@@ -35,7 +34,6 @@ def test_optional_fields_default_sensibly() -> None:
 
     assert meta.locale == "en-US"
     assert meta.user_name is None
-    assert meta.model is None
 
 
 @pytest.mark.parametrize("raw", [None, "", "not json", json.dumps({"userIdentity": ""})])

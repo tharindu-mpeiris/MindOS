@@ -22,7 +22,6 @@ class VoiceJobMetadata(BaseModel):
     user_name: str | None = None
     locale: str = "en-US"
     time_zone: str | None = None
-    model: str | None = None
 
     @property
     def language(self) -> str:

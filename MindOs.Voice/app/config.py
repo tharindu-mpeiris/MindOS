@@ -31,14 +31,11 @@ class Settings(BaseSettings):
     agent_name: str = "mindos"
 
     # ── Models ───────────────────────────────────────────────────────────────
-    # With a Gemini key the model named in the dispatch metadata is called
-    # directly; without one it is routed through LiveKit Inference instead.
-    gemini_api_key: str = ""
-    # Used when the dispatch metadata names no model.
-    llm_model: str = "gemini-3.5-flash"
-    # Low enough to stay on task when operating the app, high enough that the
-    # same question is not answered with the same sentence every time.
-    llm_temperature: float = 0.7
+    # The same three models QA Studio's voice agent uses, all through LiveKit
+    # Inference — one LiveKit key bills every model, and no provider keys of
+    # our own are needed. Override with the LLM_MODEL, STT_MODEL and TTS_MODEL
+    # environment variables.
+    llm_model: str = "google/gemini-2.5-flash"
 
     # Streaming STT with word-level alignment, through LiveKit Inference. Both
     # properties are required for adaptive interruption and interim

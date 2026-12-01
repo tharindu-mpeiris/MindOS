@@ -97,7 +97,7 @@ flowchart LR
     INF --> GM
     VD <-- "audio + RPC" --> LK
     LK <-- "audio + RPC" --> AG
-    AG --> GM
+    LK -. "LiveKit Inference<br/>STT · LLM · TTS" .-> AG
     AG -. "turn stats · session end" .-> API
 ```
 
@@ -186,7 +186,7 @@ sequenceDiagram
     participant S as MindOs.Service
     participant LK as LiveKit
     participant A as Agent (MindOs.Voice)
-    participant G as Gemini
+    participant G as Gemini 2.5 Flash<br/>(LiveKit Inference)
 
     User->>UI: Ctrl+Space
     UI->>S: POST /api/voice/sessions (rate-limited)
@@ -269,8 +269,7 @@ sequenceDiagram
 |---|---|
 | Framework | LiveKit Agents 1.9 (Python 3.11+) |
 | Speech pipeline | Silero VAD, LiveKit turn detector, adaptive interruption, preemptive generation |
-| STT / TTS | Deepgram Nova-3 / Cartesia Sonic-2 via LiveKit Inference |
-| LLM | Google Gemini (direct with a key, or via LiveKit Inference) |
+| Models | Same as QA Studio, all via LiveKit Inference: `google/gemini-2.5-flash` (LLM), `deepgram/nova-3` (STT), `cartesia/sonic-2` (TTS). One LiveKit key bills all three |
 | Audio | LiveKit noise cancellation (BVC), background "thinking" audio |
 | Quality | Ruff, mypy `--strict`, pytest, pydantic (strict contract validation) |
 
@@ -428,7 +427,7 @@ environment variables (`Section__Key` for .NET).
 | Variable | Purpose |
 |---|---|
 | `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | Worker registration |
-| `GEMINI_API_KEY` | Direct Gemini calls; without it, routed through LiveKit Inference |
+| `LLM_MODEL` / `STT_MODEL` / `TTS_MODEL` | Optional overrides; defaults match QA Studio (`google/gemini-2.5-flash`, `deepgram/nova-3`, `cartesia/sonic-2`) |
 | `INTERNAL_SERVICE_TOKEN` | Reports turn stats and session ends to the API |
 | `SERVICE_URL` | MindOs.Service base URL (default `http://localhost:5080`) |
 
@@ -492,7 +491,7 @@ cd MindOs.Voice && ruff check . && mypy app && pytest -q
 | Chat, agent runtime, memory, RAG, tools, MCP, graph | 🔄 Spec in `apps/`, being ported to .NET |
 | Background jobs | 🔄 Spec in `apps/worker`, not yet ported |
 
-The voice agent currently reasons with Gemini directly. When the agent runtime is ported,
+The voice agent currently reasons with `google/gemini-2.5-flash` through LiveKit Inference, the same model as QA Studio. When the agent runtime is ported,
 voice will route through it to gain memory, retrieval and server-side tools.
 
 ---

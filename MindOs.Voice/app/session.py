@@ -16,15 +16,12 @@ What makes the timing feel human lives here:
 
 from __future__ import annotations
 
-from typing import Any
-
 from livekit.agents import (
     NOT_GIVEN,
     AgentSession,
     NotGivenOr,
     TurnHandlingOptions,
     inference,
-    llm,
     room_io,
 )
 from livekit.agents.inference import TurnDetector
@@ -33,7 +30,7 @@ from livekit.agents.voice.turn import (
     InterruptionOptions,
     PreemptiveGenerationOptions,
 )
-from livekit.plugins import google, noise_cancellation, silero
+from livekit.plugins import noise_cancellation, silero
 
 from .config import Settings
 from .metadata import VoiceJobMetadata
@@ -57,7 +54,11 @@ def build_session(settings: Settings, meta: VoiceJobMetadata) -> AgentSession[No
             api_key=settings.livekit_api_key,
             api_secret=settings.livekit_api_secret,
         ),
-        llm=_language_model(settings, meta),
+        llm=inference.LLM(
+            model=settings.llm_model,
+            api_key=settings.livekit_api_key,
+            api_secret=settings.livekit_api_secret,
+        ),
         tts=inference.TTS(
             model=settings.tts_model,
             voice=settings.tts_voice,
@@ -122,27 +123,6 @@ def build_room_options(settings: Settings, participant_identity: str) -> room_io
         participant_identity=participant_identity,
         close_on_disconnect=True,
         delete_room_on_close=True,
-    )
-
-
-def _language_model(settings: Settings, meta: VoiceJobMetadata) -> llm.LLM[Any]:
-    model = meta.model or settings.llm_model
-
-    if settings.gemini_api_key:
-        # Thinking off: reasoning tokens add a second or more before the first
-        # word, which in conversation reads as hesitation.
-        return google.LLM(
-            model=model,
-            api_key=settings.gemini_api_key,
-            temperature=settings.llm_temperature,
-            thinking_config={"thinking_budget": 0},
-        )
-
-    # No key of our own: route the same model through LiveKit Inference.
-    return inference.LLM(
-        model=model if "/" in model else f"google/{model}",
-        api_key=settings.livekit_api_key,
-        api_secret=settings.livekit_api_secret,
     )
 
 

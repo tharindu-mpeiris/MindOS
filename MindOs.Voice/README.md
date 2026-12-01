@@ -47,9 +47,10 @@ To have the worker report per-reply latency, interruptions and how each session 
 `INTERNAL_SERVICE_TOKEN` in the repo-root `.env` and the same value as `Voice:InternalToken` for
 `MindOs.Service`. Without it, nothing is reported and conversations are unaffected.
 
-Credentials come from the repo-root `.env`: `LIVEKIT_URL`, `LIVEKIT_API_KEY`,
-`LIVEKIT_API_SECRET`, and optionally `GEMINI_API_KEY`. Without a Gemini key, the model is routed
-through LiveKit Inference. `MindOs.Service` needs the same LiveKit values under `Voice:Url`,
+Credentials come from the repo-root `.env`: `LIVEKIT_URL`, `LIVEKIT_API_KEY` and
+`LIVEKIT_API_SECRET`. The models match QA Studio and all run through LiveKit Inference, so no
+provider keys are needed: `google/gemini-2.5-flash` (LLM), `deepgram/nova-3` (speech-to-text)
+and `cartesia/sonic-2` (voice). Override them with `LLM_MODEL`, `STT_MODEL` and `TTS_MODEL`. `MindOs.Service` needs the same LiveKit values under `Voice:Url`,
 `Voice:ApiKey` and `Voice:ApiSecret`.
 
 ```bash
