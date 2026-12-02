@@ -87,7 +87,7 @@ class AgentTuning:
     livekit_api_key: str
     livekit_api_secret: str = field(repr=False)
     stt_model: str = "deepgram/nova-3"
-    tts_model: str = "cartesia/sonic-2"
+    tts_model: str = "cartesia/sonic-3.5"
     tts_voice: str = "794f9389-aac1-45b6-b726-9d9369183238"
     temperature: float = 0.7
     llm_timeout_ms: int = 8_000
