@@ -1,0 +1,1 @@
+"""Get session owner."""

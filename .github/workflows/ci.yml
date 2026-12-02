@@ -2,143 +2,98 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [master]
   pull_request:
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  # Turborepo remote cache. Without it a cold build of four apps plus three
-  # packages is slow enough that people start skipping CI.
-  TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-  TURBO_TEAM: ${{ vars.TURBO_TEAM }}
-
 jobs:
-  check:
-    name: Code check
+  backend:
+    name: Backend (Python)
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: MindOs.Backend
     steps:
       - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
         with:
-          fetch-depth: 0 # turbo needs history for affected-detection
+          version: '0.11.19'
+          enable-cache: true
+      - run: uv python install 3.13
+      - run: uv sync --frozen
+      - name: Lint and format
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+      - name: Types
+        run: uv run mypy
+      - name: Architecture boundaries
+        run: uv run lint-imports
+      - name: Tests
+        run: uv run pytest -q
 
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 9.12.0
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: pnpm
-
-      - run: pnpm install --frozen-lockfile
-
-      # @mindos/shared and @mindos/database compile to dist/ and the apps
-      # consume the built output, so typecheck without this is meaningless.
-      - name: Build libraries
-        run: pnpm --filter @mindos/shared --filter @mindos/database build
-
-      - run: pnpm format --check
-      - run: pnpm lint
-      - run: pnpm typecheck
-
-  test:
-    name: Test
+  backend-migrations:
+    name: Backend migrations (PostgreSQL)
     runs-on: ubuntu-latest
-    needs: check
     services:
       postgres:
         image: pgvector/pgvector:pg16
         env:
           POSTGRES_USER: mindos
-          POSTGRES_PASSWORD: mindos_test
-          POSTGRES_DB: mindos_test
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
+          POSTGRES_PASSWORD: mindos
+          POSTGRES_DB: mindos
         ports: ['5432:5432']
-      redis:
-        image: redis:7-alpine
         options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-retries 10
-        ports: ['6379:6379']
-
+          --health-cmd "pg_isready -U mindos" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      DATABASE_URL: postgresql://mindos:mindos_test@localhost:5432/mindos_test?schema=public
-      REDIS_URL: redis://localhost:6379
-      INTERNAL_SERVICE_TOKEN: test_token_at_least_32_characters_long
-      GEMINI_API_KEY: test-key-not-used-in-unit-tests
-      NODE_ENV: test
-
+      DATABASE_URL: postgresql+asyncpg://mindos:mindos@localhost:5432/mindos_backend
+    defaults:
+      run:
+        working-directory: MindOs.Backend
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: astral-sh/setup-uv@v6
         with:
-          version: 9.12.0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: pnpm
+          version: '0.11.19'
+          enable-cache: true
+      - run: uv python install 3.13
+      - run: uv sync --frozen
+      # Upgrade, prove the models match the schema, then prove the downgrade works.
+      - run: uv run python -m mindos.bootstrap.migrate
+      - run: uv run alembic check
+      - run: uv run alembic downgrade base && uv run alembic upgrade head
 
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @mindos/shared --filter @mindos/database build
-
-      - name: Apply migrations
-        run: pnpm --filter @mindos/database exec prisma migrate deploy
-
-      # The partial unique indexes and the trigram index are raw SQL in the
-      # migration, so a migration that silently stopped applying them would
-      # otherwise only surface as a production race.
-      - name: Verify raw-SQL indexes applied
-        run: |
-          PGPASSWORD=mindos_test psql -h localhost -U mindos -d mindos_test -tAc \
-            "SELECT count(*) FROM pg_indexes WHERE indexname IN
-             ('voice_sessions_one_active','mcp_servers_one_default',
-              'embeddings_content_trgm','agent_turns_slow');" | grep -qx 4 \
-            || (echo "::error::expected 4 raw-SQL indexes" && exit 1)
-
-      - run: pnpm test
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: coverage
-          path: '**/coverage/**'
-          if-no-files-found: ignore
-
-  test-python:
-    name: Test (python)
-    runs-on: ubuntu-latest
-    needs: check
+  desktop:
+    name: Desktop (Electron)
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: MindOs.Desktop
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-          cache: pip
-
-      - name: Lint
-        run: |
-          pip install ruff
-          ruff check apps/ai MindOs.Voice
-
-      - name: Voice agent checks
-        working-directory: MindOs.Voice
-        run: |
-          pip install -e ".[dev]"
-          mypy app
-          python -m pytest tests -q
-
-      # The browser half of contracts/voice-protocol.examples.json. Runs the
-      # real validator under Node's type stripping; it needs no npm install.
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Voice contract (browser)
-        run: node MindOs.UI/scripts/check-voice-contract.ts
+          cache: npm
+          cache-dependency-path: MindOs.Desktop/package-lock.json
+      - run: npm ci
+      # npm 11 doesn't run unapproved install scripts; fetch Electron's binary explicitly.
+      - run: node node_modules/electron/install.js
+      - name: Types, lint, tests (contract and layer rules included)
+        run: |
+          npm run typecheck
+          npm run lint
+          npm test
+      - run: npm run build
+      - name: Bundle budget (robot first load under 60 KB gzip, LiveKit excluded)
+        shell: bash
+        run: |
+          total=0
+          for f in out/renderer/assets/robot-*.js out/renderer/assets/api-client-*.js out/renderer/assets/signals-core*.js; do
+            total=$((total + $(gzip -c "$f" | wc -c)))
+          done
+          echo "robot first load: $total bytes gzip"
+          test "$total" -lt 61440

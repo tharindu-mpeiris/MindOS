@@ -1,0 +1,1 @@
+"""Start desktop sign in."""

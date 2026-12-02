@@ -1,6 +1,0 @@
-{
-  "//": "Opts `dotnet test` into Microsoft.Testing.Platform. The .NET 10 SDK refuses to run tests through the VSTest target, and xunit.v3 hosts its own MTP runner — so without this, `dotnet test` fails with 'Testing with VSTest target is no longer supported'. The SDK reads this from global.json; a dotnet.config [dotnet.test.runner] section is the mechanism in later SDKs and is ignored by 10.0.400.",
-  "test": {
-    "runner": "Microsoft.Testing.Platform"
-  }
-}

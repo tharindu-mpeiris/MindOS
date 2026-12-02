@@ -1,0 +1,99 @@
+/*
+ * MindOS design tokens. Components use these custom properties only: no hard-coded colour, size
+ * or duration anywhere else. Custom properties inherit through Shadow DOM, so every Lit
+ * component picks them up.
+ */
+:root {
+  color-scheme: light dark;
+
+  /* Brand, from the approved robot */
+  --mos-color-accent: hsl(187 85% 53%);
+  --mos-color-accent-strong: hsl(187 85% 38%);
+  --mos-color-think: hsl(43 96% 56%);
+  --mos-color-speak: hsl(142 69% 58%);
+  --mos-color-danger: hsl(0 84% 62%);
+  --mos-color-visor: hsl(209 62% 7%);
+  --mos-color-visor-deep: hsl(213 68% 4%);
+  --mos-chrome-1: #f8fafc;
+  --mos-chrome-2: #cbd5e1;
+  --mos-chrome-3: #94a3b8;
+
+  /* Surfaces and text (light) */
+  --mos-surface-1: #f3f3f3;
+  --mos-surface-2: #ffffff;
+  --mos-surface-bubble: rgb(9 17 31 / 0.94);
+  --mos-border: #d1d5db;
+  --mos-text: #1b1b1f;
+  --mos-text-muted: #5b5f68;
+  --mos-text-on-accent: #04252b;
+  --mos-text-bubble: #e2e8f0;
+  --mos-text-danger: hsl(0 72% 42%);
+
+  /* Space: 4 px grid */
+  --mos-space-1: 4px;
+  --mos-space-2: 8px;
+  --mos-space-3: 12px;
+  --mos-space-4: 16px;
+  --mos-space-5: 20px;
+  --mos-space-6: 24px;
+
+  /* Shape */
+  --mos-radius-sm: 4px;
+  --mos-radius-md: 8px;
+  --mos-radius-lg: 14px;
+  --mos-radius-pill: 999px;
+
+  /* Type */
+  --mos-font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --mos-font-size-sm: 12px;
+  --mos-font-size-md: 14px;
+  --mos-font-size-lg: 20px;
+
+  /* Motion */
+  --mos-motion-fast: 120ms;
+  --mos-motion-base: 200ms;
+  --mos-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Focus */
+  --mos-focus-ring: 0 0 0 2px var(--mos-surface-2), 0 0 0 4px var(--mos-color-accent-strong);
+
+  /* Targets */
+  --mos-target-min: 32px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --mos-surface-1: #202020;
+    --mos-surface-2: #2b2b2b;
+    --mos-border: #3f3f46;
+    --mos-text: #f4f4f5;
+    --mos-text-muted: #a1a1aa;
+    --mos-text-danger: hsl(0 84% 72%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --mos-motion-fast: 0ms;
+    --mos-motion-base: 0ms;
+  }
+}
+
+html,
+body {
+  margin: 0;
+  font-family: var(--mos-font);
+  font-size: var(--mos-font-size-md);
+  color: var(--mos-text);
+}
+
+/* The robot overlay has no background at all; the dialogs use the Windows surface colour. */
+body.overlay {
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+}
+
+body.dialog {
+  background: var(--mos-surface-1);
+}

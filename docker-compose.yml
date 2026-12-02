@@ -1,19 +1,32 @@
-# MindOS — the whole platform in containers, grouped under the "mindos" project.
+# MindOS backend in containers, grouped under the "mindos" Compose project.
 #
-#   docker compose up -d --build        everything → http://localhost:5173
-#   docker compose up -d postgres redis only the data plane, for running the
-#                                       apps from your IDE instead
-#   docker compose logs -f service      follow one service
+#   docker compose up -d --build        everything: API on http://localhost:8000 + voice worker
+#   docker compose up -d postgres redis only the data plane, for running the backend from your IDE
+#   docker compose logs -f voice        follow one service
 #   docker compose down                 stop (data is kept in named volumes)
 #
-# Configuration and secrets come from the repo-root .env (see .env.example).
-# Nothing secret is baked into an image.
+# The desktop robot (MindOs.Desktop) is an installed app that talks to the API; it isn't a
+# container. Configuration and secrets come from the repo-root .env (see .env.example). Nothing
+# secret is baked into an image.
 
 name: mindos
 
 x-postgres-credentials: &pg
   POSTGRES_USER: ${POSTGRES_USER:-mindos}
   POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mindos_dev_password}
+
+# Shared by the API and the voice worker: they're one codebase with two entry points.
+x-backend-environment: &backend-env
+  DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mindos}:${POSTGRES_PASSWORD:-mindos_dev_password}@postgres:5432/${BACKEND_DB:-mindos_backend}
+  REDIS_URL: redis://redis:6379/1
+  AUTH_SIGNING_KEY: ${AUTH_SIGNING_KEY:?Set AUTH_SIGNING_KEY in .env (32+ random bytes)}
+  SECRETS_MASTER_KEY: ${SECRETS_MASTER_KEY:?Set SECRETS_MASTER_KEY in .env (base64 of 32 random bytes; see .env.example)}
+  SECRETS_MASTER_KEY_ID: ${SECRETS_MASTER_KEY_ID:-k1}
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  DEFAULT_CHAT_MODEL: ${DEFAULT_CHAT_MODEL:-gemini-3.1-flash-lite}
+  LIVEKIT_URL: ${LIVEKIT_URL:-}
+  LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+  LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
 
 services:
   # ── Data plane ────────────────────────────────────────────────────────────
@@ -51,31 +64,26 @@ services:
       retries: 10
 
   # ── Schema ────────────────────────────────────────────────────────────────
-  # Applies EF Core migrations once, then exits. The API waits for it, so it
-  # never starts against an old schema and never migrates on boot itself.
+  # Creates the database if needed and applies Alembic migrations once, then exits. The API
+  # waits for it, so it never starts against an old schema and never migrates on boot itself.
   migrate:
     build:
       context: .
-      dockerfile: MindOs.Service/Dockerfile
-      target: migrator
-    image: mindos/migrate:local
+      dockerfile: MindOs.Backend/Dockerfile
+    image: mindos/backend:local
     container_name: mindos-migrate
     restart: "no"
-    command:
-      - --connection
-      - Host=postgres;Port=5432;Database=${SERVICE_DB:-mindos_service};Username=${POSTGRES_USER:-mindos};Password=${POSTGRES_PASSWORD:-mindos_dev_password}
+    command: ["python", "-m", "mindos.bootstrap.migrate"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mindos}:${POSTGRES_PASSWORD:-mindos_dev_password}@postgres:5432/${BACKEND_DB:-mindos_backend}
     depends_on:
       postgres:
         condition: service_healthy
 
-  # ── Backend ───────────────────────────────────────────────────────────────
-  service:
-    build:
-      context: .
-      dockerfile: MindOs.Service/Dockerfile
-      target: runtime
-    image: mindos/service:local
-    container_name: mindos-service
+  # ── API ───────────────────────────────────────────────────────────────────
+  api:
+    image: mindos/backend:local
+    container_name: mindos-api
     restart: unless-stopped
     depends_on:
       migrate:
@@ -83,65 +91,34 @@ services:
       redis:
         condition: service_healthy
     environment:
-      ASPNETCORE_ENVIRONMENT: Production
-      Database__ConnectionString: Host=postgres;Port=5432;Database=${SERVICE_DB:-mindos_service};Username=${POSTGRES_USER:-mindos};Password=${POSTGRES_PASSWORD:-mindos_dev_password}
-      Cache__ConnectionString: redis:6379
-      Authentication__Issuer: http://localhost:${SERVICE_PORT:-5080}
-      Authentication__SigningKey: ${AUTH_SIGNING_KEY:?Set AUTH_SIGNING_KEY in .env (32+ random bytes)}
-      Authentication__Google__ClientId: ${GOOGLE_CLIENT_ID:-}
-      Authentication__Google__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
-      Authentication__Microsoft__ClientId: ${MICROSOFT_CLIENT_ID:-}
-      Authentication__Microsoft__ClientSecret: ${MICROSOFT_CLIENT_SECRET:-}
-      Authentication__Microsoft__Tenant: ${MICROSOFT_TENANT:-common}
-      ClientApp__BaseUrl: http://localhost:${UI_PORT:-5173}
-      Cors__AllowedOrigins__0: http://localhost:${UI_PORT:-5173}
-      Gemini__ApiKey: ${GEMINI_API_KEY:-}
-      Voice__Url: ${LIVEKIT_URL:-}
-      Voice__ApiKey: ${LIVEKIT_API_KEY:-}
-      Voice__ApiSecret: ${LIVEKIT_API_SECRET:-}
-      Voice__InternalToken: ${INTERNAL_SERVICE_TOKEN:-}
+      <<: *backend-env
+      ENVIRONMENT: production
+      PUBLIC_BASE_URL: http://localhost:${BACKEND_PORT:-8000}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+      MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-}
+      MICROSOFT_TENANT: ${MICROSOFT_TENANT:-common}
     ports:
-      - "${SERVICE_PORT:-5080}:8080"
+      - "${BACKEND_PORT:-8000}:8000"
 
-  # ── Frontend ──────────────────────────────────────────────────────────────
-  ui:
-    build:
-      context: .
-      dockerfile: MindOs.UI/Dockerfile
-      # Public client ids only — Vite inlines them into the bundle.
-      args:
-        VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
-        VITE_MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
-        VITE_MICROSOFT_TENANT: ${MICROSOFT_TENANT:-common}
-    image: mindos/ui:local
-    container_name: mindos-ui
-    restart: unless-stopped
-    depends_on:
-      service:
-        condition: service_healthy
-    ports:
-      - "${UI_PORT:-5173}:8080"
-
-  # ── Voice agent ───────────────────────────────────────────────────────────
-  # Registers with LiveKit and joins a room only when the service dispatches
-  # it. Exits with a clear message when LiveKit is not configured, so it is
-  # retried a few times rather than forever.
+  # ── Voice worker ──────────────────────────────────────────────────────────
+  # Same image, worker command. Registers with LiveKit as "mindos" and joins a room only when a
+  # session's join token dispatches it. Exits with a clear message when LiveKit isn't configured,
+  # so it's retried a few times rather than forever.
   voice:
-    build:
-      context: .
-      dockerfile: MindOs.Voice/Dockerfile
-    image: mindos/voice:local
+    image: mindos/backend:local
     container_name: mindos-voice
     restart: on-failure:5
+    command: ["python", "-m", "mindos.bootstrap.worker", "start"]
+    # The image's health check probes the API port, which the worker doesn't serve.
+    healthcheck:
+      disable: true
     depends_on:
-      service:
+      api:
         condition: service_healthy
     environment:
-      LIVEKIT_URL: ${LIVEKIT_URL:-}
-      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
-      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
-      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-}
-      SERVICE_URL: http://service:8080
+      <<: *backend-env
 
 volumes:
   postgres_data:

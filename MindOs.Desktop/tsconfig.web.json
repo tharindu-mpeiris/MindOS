@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"],
+    "tsBuildInfoFile": "./node_modules/.cache/tsbuildinfo.web"
+  },
+  "include": ["src/renderer/**/*", "src/shared/**/*", "src/preload/api.ts", "src/main/platform/geometry.ts", "tests/**/*"]
+}

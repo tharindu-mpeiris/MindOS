@@ -1,0 +1,64 @@
+{
+  "//": "The RPC contract between the voice agent (MindOs.Backend, mindos/modules/voice/agent) and the desktop robot (MindOs.Desktop). Both sides test against this file: every 'valid' entry must be accepted and every 'invalid' entry refused. The action catalogue is the single list of robot actions and whether each needs sign-in. Change this file first, then both sides.",
+  "rpc": {
+    "command": "mindos.command",
+    "event": "mindos.event"
+  },
+  "actions": {
+    "open_sign_in": { "access": "open" },
+    "hide_robot": { "access": "open" },
+    "move_robot": { "access": "open" },
+    "end": { "access": "open" },
+    "open_ai_settings": { "access": "signedIn", "reason": "change AI settings" },
+    "sign_out": { "access": "signedIn", "reason": "sign out" }
+  },
+  "valid": {
+    "commands": [
+      { "kind": "state" },
+      { "kind": "action", "name": "open_ai_settings" },
+      { "kind": "action", "name": "open_sign_in" },
+      { "kind": "action", "name": "open_sign_in", "args": { "resume": "open_ai_settings" } },
+      { "kind": "action", "name": "sign_out", "args": { "confirmed": true } },
+      { "kind": "action", "name": "hide_robot" },
+      { "kind": "action", "name": "move_robot", "args": { "corner": "top_left" } },
+      { "kind": "action", "name": "end", "args": { "reason": "goodbye" } }
+    ],
+    "results": [
+      { "ok": true, "message": "Opened AI settings.", "status": "done" },
+      {
+        "ok": false,
+        "message": "Sign-in is needed first.",
+        "status": "sign_in_required",
+        "reason": "change AI settings"
+      },
+      { "ok": false, "message": "The user closed the sign-in window.", "status": "cancelled" },
+      { "ok": true, "message": "State.", "state": { "signedIn": false } },
+      { "ok": true, "message": "State.", "state": { "signedIn": true, "userName": "Ada" } }
+    ],
+    "events": [
+      { "kind": "auth_changed", "signedIn": true, "userName": "Ada" },
+      { "kind": "auth_changed", "signedIn": false }
+    ]
+  },
+  "invalid": {
+    "commands": [
+      { "kind": "screen" },
+      { "kind": "action" },
+      { "kind": "action", "name": "delete_everything" },
+      { "kind": "action", "name": "move_robot", "args": { "corner": "middle" } },
+      { "kind": "action", "name": "open_sign_in", "args": { "resume": "format_disk" } },
+      { "kind": "action", "name": "sign_out", "args": { "confirmed": "yes" } },
+      { "kind": "action", "name": "hide_robot", "extra": true }
+    ],
+    "results": [
+      { "message": "missing ok" },
+      { "ok": true },
+      { "ok": true, "message": "x", "status": "maybe" }
+    ],
+    "events": [
+      { "kind": "auth_changed" },
+      { "kind": "auth_changed", "signedIn": "yes" },
+      { "kind": "unknown" }
+    ]
+  }
+}

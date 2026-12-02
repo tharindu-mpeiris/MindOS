@@ -3,7 +3,7 @@ name: Security
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [master]
   schedule:
     # Weekly, so newly-disclosed CVEs surface without waiting for a PR.
     - cron: '0 3 * * 1'
@@ -17,23 +17,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: astral-sh/setup-uv@v6
         with:
-          version: 9.12.0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm audit --audit-level high
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Audit python dependencies
+          version: '0.11.19'
+      - name: Audit backend dependencies
+        working-directory: MindOs.Backend
         run: |
-          pip install pip-audit
-          pip-audit --skip-editable -r <(pip compile --quiet --output-file=- apps/ai/pyproject.toml 2>/dev/null || echo "") || true
+          uv export --frozen --no-dev --no-hashes --no-emit-project > requirements.txt
+          uvx pip-audit --strict -r requirements.txt
 
   secrets:
     name: Secret scan
@@ -60,16 +51,3 @@ jobs:
         with:
           languages: javascript-typescript,python
       - uses: github/codeql-action/analyze@v3
-
-  iac:
-    name: IaC scan
-    runs-on: ubuntu-latest
-    if: hashFiles('infra/**') != ''
-    steps:
-      - uses: actions/checkout@v4
-      - uses: aquasecurity/trivy-action@master
-        with:
-          scan-type: config
-          scan-ref: infra/
-          severity: HIGH,CRITICAL
-          exit-code: '1'

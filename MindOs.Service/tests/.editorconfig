@@ -1,9 +1,0 @@
-# Conventions that apply to test projects only.
-#
-# Test method names use snake_case so the assertion reads as a sentence
-# (`Wire_names_match_the_legacy_postgres_labels`). That is a deliberate
-# convention for test code, not an exemption from the naming rules: CA1707 is
-# still enforced everywhere in src/, where identifiers are public API.
-
-[*.cs]
-dotnet_diagnostic.CA1707.severity = none

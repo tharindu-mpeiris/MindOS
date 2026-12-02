@@ -5,7 +5,6 @@
 # Dependencies — reinstalled inside the image from the lockfile
 node_modules
 **/node_modules
-.pnpm-store
 
 # Build output — rebuilt inside the image
 dist
@@ -17,17 +16,7 @@ build
 out
 **/out
 *.tsbuildinfo
-.turbo
-**/.turbo
 
-# .NET build output — Windows paths in obj/ break a Linux restore
-**/bin
-**/obj
-**/TestResults
-**/*.user
-
-# Prisma client is regenerated during the image build
-packages/database/generated
 
 # Python
 **/__pycache__
@@ -42,8 +31,7 @@ venv
 **/*.egg-info
 
 # Secrets — injected at runtime, never baked into an image. The **/ forms
-# matter: a bare ".env" only matches the root, and MindOs.UI/.env would
-# otherwise be copied into the UI build.
+# matter: a bare ".env" only matches the root.
 .env
 .env.*
 **/.env
@@ -56,7 +44,6 @@ venv
 .claude
 .vscode
 .idea
-infra/terraform
 docs
 graphify-out
 coverage
@@ -68,5 +55,3 @@ uploads
 Thumbs.db
 .DS_Store
 
-# The rendered manifests produced by scripts/build-and-deploy.ps1
-infra/k8s/local/.rendered

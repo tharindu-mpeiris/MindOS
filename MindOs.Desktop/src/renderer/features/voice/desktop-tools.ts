@@ -1,0 +1,63 @@
+/**
+ * What each robot action actually does on the desktop. Called only through the access gate,
+ * never directly, so the sign-in rule can't be skipped.
+ */
+import { type ActionCommand, ACTIONS, type CommandResult } from '../../../shared/desktop-protocol';
+
+/** What the actions need from the page. */
+export interface DesktopToolDeps {
+  /** End the current conversation. */
+  readonly endConversation: () => Promise<void>;
+  /** Show a hint in the bubble (for example, how to bring the robot back). */
+  readonly hint: (text: string) => void;
+  readonly hiddenHint: string;
+}
+
+/**
+ * Build the action performer.
+ *
+ * @param deps - Page callbacks.
+ * @returns A function that performs one (already gated) action.
+ */
+export function createDesktopTools(deps: DesktopToolDeps): (command: ActionCommand) => Promise<CommandResult> {
+  const done = (message: string): CommandResult => ({ ok: true, message, status: 'done' });
+
+  return async (command) => {
+    const bridge = window.mindos;
+    switch (command.name) {
+      case 'open_ai_settings': {
+        const { opened } = await bridge.dialogs.open({ dialog: 'model-config' });
+        return opened
+          ? done('Opened AI settings.')
+          : {
+              ok: false,
+              message: 'Sign-in is needed first.',
+              status: 'sign_in_required',
+              reason: ACTIONS.open_ai_settings.reason,
+            };
+      }
+      case 'open_sign_in': {
+        const resume = command.args?.resume;
+        const reason = resume ? (ACTIONS[resume] as { reason?: string }).reason : undefined;
+        await bridge.dialogs.open({ dialog: 'sign-in', ...(reason ? { reason } : {}) });
+        return done('Opened the sign-in window. The user is signing in.');
+      }
+      case 'sign_out':
+        await bridge.auth.signOut();
+        return done('Signed out.');
+      case 'hide_robot':
+        deps.hint(deps.hiddenHint);
+        // Leave the hint on screen for a moment before hiding.
+        setTimeout(() => {
+          bridge.robot.hide();
+        }, 2500);
+        return done('Hidden. Ctrl+Shift+M brings it back.');
+      case 'move_robot':
+        bridge.robot.move(command.args?.corner ?? 'bottom_right');
+        return done('Moved.');
+      case 'end':
+        await deps.endConversation();
+        return done('Ended the conversation.');
+    }
+  };
+}
