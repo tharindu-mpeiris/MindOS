@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 from fastapi import APIRouter
 
-from mindos.modules.voice.application.config import VoiceConfig
+from mindos.modules.voice.application.config import VoiceConfig, VoiceDefaults
 from mindos.modules.voice.application.features.claim_voice_session import route as claim_route
 from mindos.modules.voice.application.features.claim_voice_session.command import (
     ClaimVoiceSession,
@@ -32,6 +32,15 @@ from mindos.modules.voice.application.features.get_voice_availability.handler im
 from mindos.modules.voice.application.features.get_voice_availability.query import (
     GetVoiceAvailability,
 )
+from mindos.modules.voice.application.features.get_voice_preferences import (
+    route as get_preferences_route,
+)
+from mindos.modules.voice.application.features.get_voice_preferences.handler import (
+    GetVoicePreferencesHandler,
+)
+from mindos.modules.voice.application.features.get_voice_preferences.query import (
+    GetVoicePreferences,
+)
 from mindos.modules.voice.application.features.mark_session_active import route as active_route
 from mindos.modules.voice.application.features.mark_session_active.command import (
     MarkSessionActive,
@@ -42,6 +51,21 @@ from mindos.modules.voice.application.features.mark_session_active.handler impor
 from mindos.modules.voice.application.features.record_voice_turn.command import RecordVoiceTurn
 from mindos.modules.voice.application.features.record_voice_turn.handler import (
     RecordVoiceTurnHandler,
+)
+from mindos.modules.voice.application.features.resolve_voice_preferences.handler import (
+    ResolveVoicePreferencesHandler,
+)
+from mindos.modules.voice.application.features.resolve_voice_preferences.query import (
+    ResolveVoicePreferences,
+)
+from mindos.modules.voice.application.features.save_voice_preferences import (
+    route as save_preferences_route,
+)
+from mindos.modules.voice.application.features.save_voice_preferences.command import (
+    SaveVoicePreferences,
+)
+from mindos.modules.voice.application.features.save_voice_preferences.handler import (
+    SaveVoicePreferencesHandler,
 )
 from mindos.modules.voice.application.features.start_guest_session import route as guest_route
 from mindos.modules.voice.application.features.start_guest_session.command import (
@@ -65,7 +89,10 @@ from mindos.modules.voice.application.features.sweep_stale_sessions.handler impo
 )
 from mindos.modules.voice.application.session_grants import SessionGrants
 from mindos.modules.voice.infrastructure.livekit_transport import LiveKitTransport
-from mindos.modules.voice.infrastructure.repositories import SqlVoiceSessionRepository
+from mindos.modules.voice.infrastructure.repositories import (
+    SqlVoicePreferencesRepository,
+    SqlVoiceSessionRepository,
+)
 from mindos.shared.infrastructure.database import SqlScope
 from mindos.shared.infrastructure.module_context import ModuleContext
 
@@ -80,6 +107,7 @@ class VoiceSettings:
         livekit_api_secret: LiveKit API secret.
         agent_name: The worker's registered agent name.
         policy: Session lifetimes.
+        voice_defaults: Default voice preferences and the voices users may choose.
     """
 
     livekit_url: str = ""
@@ -87,6 +115,7 @@ class VoiceSettings:
     livekit_api_secret: str = field(default="", repr=False)
     agent_name: str = "mindos"
     policy: VoiceConfig = field(default_factory=VoiceConfig)
+    voice_defaults: VoiceDefaults = field(default_factory=VoiceDefaults)
 
 
 def register(context: ModuleContext, settings: VoiceSettings) -> APIRouter:
@@ -128,6 +157,24 @@ def register(context: ModuleContext, settings: VoiceSettings) -> APIRouter:
     m.register(RecordVoiceTurn, lambda s: RecordVoiceTurnHandler(sessions(s), clock))
     m.register(SweepStaleSessions, lambda s: SweepStaleSessionsHandler(sessions(s), clock))
 
+    voice_defaults = settings.voice_defaults
+
+    def preferences(scope: SqlScope) -> SqlVoicePreferencesRepository:
+        return SqlVoicePreferencesRepository(scope.session)
+
+    m.register(
+        GetVoicePreferences,
+        lambda s: GetVoicePreferencesHandler(preferences(s), voice_defaults),
+    )
+    m.register(
+        SaveVoicePreferences,
+        lambda s: SaveVoicePreferencesHandler(preferences(s), voice_defaults, clock),
+    )
+    m.register(
+        ResolveVoicePreferences,
+        lambda s: ResolveVoicePreferencesHandler(preferences(s), voice_defaults),
+    )
+
     router = APIRouter(prefix="/api/voice", tags=["Voice"])
     for slice_route in (
         availability_route,
@@ -136,6 +183,8 @@ def register(context: ModuleContext, settings: VoiceSettings) -> APIRouter:
         claim_route,
         active_route,
         end_route,
+        get_preferences_route,
+        save_preferences_route,
     ):
         router.include_router(slice_route.router)
     return router

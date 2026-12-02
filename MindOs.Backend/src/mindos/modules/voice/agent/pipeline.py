@@ -42,6 +42,8 @@ from mindos.modules.ai_settings.contracts import (
     ModelBinding,
 )
 from mindos.modules.voice.agent.metadata import VoiceJobMetadata
+from mindos.modules.voice.contracts import ResolvedVoice
+from mindos.modules.voice.domain import SpeechSpeed
 
 # Words STT should never mishear: the product name and the words of its settings.
 _KEYTERMS = ["MindOS", "Gemini", "Claude", "Anthropic", "settings", "sign in"]
@@ -206,8 +208,18 @@ def build_session(
     meta: VoiceJobMetadata,
     model: llm.LLM[Any],
     voice_activity: vad.VAD,
+    *,
+    voice: ResolvedVoice | None = None,
 ) -> AgentSession[None]:
-    """Construct the AgentSession for one conversation."""
+    """Construct the AgentSession for one conversation.
+
+    Args:
+        tuning: Server-wide tuning.
+        meta: Who the conversation is with.
+        model: The language model.
+        voice_activity: The process's VAD.
+        voice: The owner's voice preferences; ``None`` speaks with the tuning's voice.
+    """
     return AgentSession(
         vad=voice_activity,
         stt=inference.STT(
@@ -220,10 +232,11 @@ def build_session(
         llm=model,
         tts=inference.TTS(
             model=tuning.tts_model,
-            voice=tuning.tts_voice,
+            voice=voice.voice if voice else tuning.tts_voice,
             language=meta.language,
             api_key=tuning.livekit_api_key,
             api_secret=tuning.livekit_api_secret,
+            extra_kwargs=_speed_options(tuning.tts_model, voice),
         ),
         stt_context_options={
             "keyterms": _KEYTERMS,
@@ -269,6 +282,14 @@ def build_room_options(tuning: AgentTuning, participant_identity: str) -> room_i
         close_on_disconnect=True,
         delete_room_on_close=True,
     )
+
+
+def _speed_options(tts_model: str, voice: ResolvedVoice | None) -> NotGivenOr[dict[str, Any]]:
+    # The speed preset is a Cartesia option; other providers would reject the unknown key,
+    # and "normal" is the provider default, so send nothing in either case.
+    if voice is None or voice.speed is SpeechSpeed.NORMAL or not tts_model.startswith("cartesia/"):
+        return NOT_GIVEN
+    return {"speed": voice.speed.value}
 
 
 def _given(value: float | None) -> NotGivenOr[float]:

@@ -16,6 +16,7 @@ from mindos.modules.ai_settings.application.config import AiDefaults
 from mindos.modules.identity import module as identity_module
 from mindos.modules.identity.application.config import IdentityConfig
 from mindos.modules.voice import module as voice_module
+from mindos.modules.voice.application.config import VoiceDefaults
 from mindos.shared.application import (
     AccessTokenVerifier,
     Cache,
@@ -177,6 +178,8 @@ def _voice_settings(s: AppSettings) -> voice_module.VoiceSettings:
         livekit_api_key=s.livekit_api_key,
         livekit_api_secret=s.livekit_api_secret.get_secret_value(),
         agent_name=s.voice_agent_name,
+        # The configured voice is the default and is always offered.
+        voice_defaults=VoiceDefaults(voice=s.voice_tts_voice),
     )
 
 

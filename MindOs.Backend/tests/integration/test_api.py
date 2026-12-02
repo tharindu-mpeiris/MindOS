@@ -57,6 +57,37 @@ async def test_ai_settings_round_trip(client: httpx.AsyncClient, bearer: dict[st
     assert GEMINI_KEY not in after.text
 
 
+async def test_voice_preferences_round_trip(
+    client: httpx.AsyncClient, bearer: dict[str, str]
+) -> None:
+    initial = (await client.get("/api/voice/preferences", headers=bearer)).json()
+    assert initial["usesDefault"] is True
+    assert initial["speed"] == "normal"
+    assert initial["thinkingSound"] is True
+    assert initial["voices"][0]["id"] == initial["voice"]
+    other = initial["voices"][1]["id"]
+
+    body = {"voice": other, "speed": "fast", "thinkingSound": False}
+    saved = await client.put("/api/voice/preferences", json=body, headers=bearer)
+    assert saved.status_code == 204
+    after = (await client.get("/api/voice/preferences", headers=bearer)).json()
+    assert (after["voice"], after["speed"], after["thinkingSound"], after["usesDefault"]) == (
+        other,
+        "fast",
+        False,
+        False,
+    )
+
+    unknown = {"voice": "not-a-voice", "speed": "normal", "thinkingSound": True}
+    rejected = await client.put("/api/voice/preferences", json=unknown, headers=bearer)
+    assert rejected.status_code == 422
+    assert rejected.json()["code"] == "voice.voice_not_offered"
+
+
+async def test_voice_preferences_require_sign_in(client: httpx.AsyncClient) -> None:
+    assert (await client.get("/api/voice/preferences")).status_code == 401
+
+
 async def test_rejected_key_is_reported(client: httpx.AsyncClient, bearer: dict[str, str]) -> None:
     response = await client.post(
         "/api/ai/models", json={"provider": "gemini", "apiKey": "AIza" + "w" * 35}, headers=bearer

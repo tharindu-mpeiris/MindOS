@@ -19,3 +19,6 @@ class VoiceErrors:
     SESSION_ENDED: Final = Error.conflict(
         "voice.session_ended", "That conversation has already ended."
     )
+    VOICE_NOT_OFFERED: Final = Error.validation(
+        "voice.voice_not_offered", "That voice isn't available. Pick another."
+    )

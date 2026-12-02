@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from typing import Any, Protocol
 from uuid import UUID
 
-from mindos.modules.voice.domain import VoiceSession
+from mindos.modules.voice.domain import VoicePreferences, VoiceSession
 from mindos.shared.application import Repository
 
 
@@ -20,6 +20,14 @@ class VoiceSessionRepository(Repository[VoiceSession, UUID], Protocol):
 
     async def find_stale(self, now: datetime, limit: int) -> list[VoiceSession]:
         """Unended sessions past their expiry, oldest first."""
+        ...
+
+
+class VoicePreferencesRepository(Repository[VoicePreferences, UUID], Protocol):
+    """Persistence for :class:`VoicePreferences`."""
+
+    async def find_by_user(self, user_id: UUID) -> VoicePreferences | None:
+        """Load a user's preferences, if they have saved any."""
         ...
 
 

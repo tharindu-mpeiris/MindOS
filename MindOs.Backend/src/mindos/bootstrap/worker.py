@@ -55,6 +55,7 @@ from mindos.modules.voice.contracts import (
     EndVoiceSession,
     GetSessionOwner,
     RecordVoiceTurn,
+    ResolveVoicePreferences,
 )
 
 _log = logging.getLogger("mindos.voice")
@@ -132,6 +133,8 @@ async def entrypoint(ctx: JobContext) -> None:
         _log.warning(
             "no usable model key; using LiveKit Inference", extra={"reason": binding.value.reason}
         )
+    # Never fails: a guest, or a user who hasn't chosen, gets the configured defaults.
+    voice = (await services.mediator.send(ResolveVoicePreferences(user_id=user_id))).value
 
     await ctx.connect()
     desktop_participant = await ctx.wait_for_participant(identity=meta.user_identity)
@@ -145,6 +148,7 @@ async def entrypoint(ctx: JobContext) -> None:
             language_model(binding.value, agent_tuning, guest=user_id is None), agent_tuning
         ),
         ctx.proc.userdata.get("vad") or load_vad(agent_tuning),
+        voice=voice,
     )
     assistant = MindOSAssistant(
         desktop=desktop, meta=meta, filler_delay=agent_tuning.filler_delay_seconds
@@ -159,7 +163,7 @@ async def entrypoint(ctx: JobContext) -> None:
         room=ctx.room,
         room_options=build_room_options(agent_tuning, desktop_participant.identity),
     )
-    if agent_tuning.thinking_sound:
+    if agent_tuning.thinking_sound and voice.thinking_sound:
         await _thinking_sound().start(room=ctx.room, agent_session=session)
     session.generate_reply(instructions=greeting_instructions(meta))
 

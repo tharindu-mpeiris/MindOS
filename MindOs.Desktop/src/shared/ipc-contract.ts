@@ -21,6 +21,8 @@ export const API_ROUTES = [
   { method: 'PUT', path: /^\/api\/ai\/settings$/ },
   { method: 'POST', path: /^\/api\/ai\/models$/ },
   { method: 'GET', path: /^\/api\/voice\/availability$/ },
+  { method: 'GET', path: /^\/api\/voice\/preferences$/ },
+  { method: 'PUT', path: /^\/api\/voice\/preferences$/ },
   { method: 'POST', path: /^\/api\/voice\/sessions$/ },
   { method: 'POST', path: /^\/api\/voice\/guest-sessions$/ },
   { method: 'POST', path: /^\/api\/voice\/sessions\/[0-9a-f-]{36}\/(active|end|claim)$/ },

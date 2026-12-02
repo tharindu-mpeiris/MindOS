@@ -5,7 +5,14 @@ from __future__ import annotations
 from sqlalchemy import Boolean, Column, ForeignKey, Index, Integer, String, Table, Uuid
 from sqlalchemy.orm import relationship
 
-from mindos.modules.voice.domain import SessionMode, SessionStatus, VoiceSession, VoiceTurn
+from mindos.modules.voice.domain import (
+    SessionMode,
+    SessionStatus,
+    SpeechSpeed,
+    VoicePreferences,
+    VoiceSession,
+    VoiceTurn,
+)
 from mindos.shared.infrastructure.database import UtcDateTime, mapper_registry, metadata, text_enum
 
 voice_sessions = Table(
@@ -44,6 +51,21 @@ voice_turns = Table(
     Column("recorded_at", UtcDateTime, nullable=False),
 )
 
+voice_preferences = Table(
+    "voice_preferences",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    # Cross-module reference by id only: identity owns users; no ORM relationship crosses.
+    Column(
+        "user_id", Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True
+    ),
+    Column("voice", String(128), nullable=False),
+    Column("speed", text_enum(SpeechSpeed, "speech_speed"), nullable=False),
+    Column("thinking_sound", Boolean, nullable=False),
+    Column("updated_at", UtcDateTime, nullable=False),
+)
+
+mapper_registry.map_imperatively(VoicePreferences, voice_preferences)
 mapper_registry.map_imperatively(VoiceTurn, voice_turns)
 mapper_registry.map_imperatively(
     VoiceSession,

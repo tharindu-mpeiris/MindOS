@@ -66,6 +66,11 @@ class VoiceSessionRepo(InMemoryRepository[Any, Any]):
         return self.where(lambda s: s.is_stale(now))[:limit]
 
 
+class VoicePreferencesRepo(InMemoryRepository[Any, Any]):
+    async def find_by_user(self, user_id: Any) -> Any:
+        return next(iter(self.where(lambda p: p.user_id == user_id)), None)
+
+
 class FakeCache:
     """In-memory cache that serialises like the real one, so type mistakes still show."""
 

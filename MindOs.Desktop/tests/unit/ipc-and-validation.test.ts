@@ -8,6 +8,8 @@ describe('API allowlist (the main process forwards only these)', () => {
     ['PUT', '/api/ai/settings'],
     ['POST', '/api/ai/models'],
     ['POST', '/api/voice/guest-sessions'],
+    ['GET', '/api/voice/preferences'],
+    ['PUT', '/api/voice/preferences'],
     ['POST', '/api/voice/sessions/0b8f1c2e-1234-4abc-9def-0123456789ab/claim'],
   ] as const)('allows %s %s', (method, path) => {
     expect(isAllowedApiRequest({ method, path })).toBe(true);

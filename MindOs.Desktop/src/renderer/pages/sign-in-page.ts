@@ -18,6 +18,7 @@ export async function mountSignInPage(root: HTMLElement): Promise<void> {
   let error = '';
 
   const view = () => html`<mos-dialog
+    variant="hero"
     .heading=${strings.signIn.title}
     .description=${reason ? strings.signIn.reason(reason) : strings.signIn.generic}
   >
@@ -25,8 +26,9 @@ export async function mountSignInPage(root: HTMLElement): Promise<void> {
       .providers=${providers}
       .status=${status}
       .error=${error}
-      .labels=${{ waiting: strings.signIn.waiting, noProviders: strings.signIn.noProviders, cancel: strings.signIn.cancel }}
+      .labels=${strings.signIn}
       @mos-provider=${(event: CustomEvent<{ id: 'google' | 'microsoft' }>) => void start(event.detail.id)}
+      @mos-retry=${() => void loadProviders()}
       @mos-cancel=${() => void cancel()}
     ></mos-sign-in-panel>
   </mos-dialog>`;
@@ -64,15 +66,27 @@ export async function mountSignInPage(root: HTMLElement): Promise<void> {
     if (status === 'waiting') void window.mindos.auth.cancel();
   });
 
-  update();
-  const result = await api<{ providers: { id: 'google' | 'microsoft'; displayName: string }[] }>(
-    'GET',
-    '/api/auth/providers',
-  );
-  providers = result.ok
-    ? result.data.providers.map((p) => ({ id: p.id, label: strings.signIn.continueWith(p.displayName) }))
-    : [];
-  if (!result.ok) error = result.error.message;
-  status = 'idle';
-  update();
+  // Escape is the standard "dismiss this dialog" key; it means the same as Cancel.
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') void cancel();
+  });
+
+  /** Fetch the configured providers; also behind "Try again" when none came back. */
+  async function loadProviders(): Promise<void> {
+    error = '';
+    status = 'loading';
+    update();
+    const result = await api<{ providers: { id: 'google' | 'microsoft'; displayName: string }[] }>(
+      'GET',
+      '/api/auth/providers',
+    );
+    providers = result.ok
+      ? result.data.providers.map((p) => ({ id: p.id, label: strings.signIn.continueWith(p.displayName) }))
+      : [];
+    if (!result.ok) error = result.error.message;
+    status = 'idle';
+    update();
+  }
+
+  await loadProviders();
 }

@@ -11,7 +11,7 @@ type DialogSurface = Exclude<Surface, 'robot'>;
 
 const SIZES: Record<DialogSurface, { width: number; height: number; title: string }> = {
   'sign-in': { width: 420, height: 520, title: 'Sign in to MindOS' },
-  'model-config': { width: 480, height: 600, title: 'MindOS AI settings' },
+  'model-config': { width: 520, height: 720, title: 'MindOS settings' },
 };
 
 /** Opens, tracks and closes the dialogs. */

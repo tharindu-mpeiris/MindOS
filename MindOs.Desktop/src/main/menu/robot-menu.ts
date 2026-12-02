@@ -19,7 +19,7 @@ export function showRobotMenu(robot: BrowserWindow, auth: AuthState, onQuit: () 
   };
   Menu.buildFromTemplate([
     { label: 'Talk', click: forward('talk') },
-    { label: 'AI settings…', click: forward('open_ai_settings') },
+    { label: 'AI & voice settings…', click: forward('open_ai_settings') },
     { type: 'separator' },
     auth.signedIn
       ? { label: `Sign out${auth.userName ? ` (${auth.userName})` : ''}`, click: forward('sign_out') }
