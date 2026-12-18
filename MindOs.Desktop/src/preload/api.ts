@@ -4,7 +4,7 @@
  * Declared separately from the implementation so renderers can type-check against it without
  * importing Electron.
  */
-import type { Corner } from '../shared/desktop-protocol';
+import type { MoveTarget } from '../shared/desktop-protocol';
 import type {
   ApiRequest,
   ApiResponse,
@@ -12,6 +12,7 @@ import type {
   DialogOpen,
   MenuAction,
   RobotLayout,
+  RobotWalk,
   SignInEnded,
 } from '../shared/ipc-contract';
 
@@ -50,8 +51,15 @@ export interface MindosBridge {
     setBubble(open: boolean, width: number, height: number): void;
     openMenu(): void;
     hide(): void;
-    move(corner: Corner): void;
+    /** Walk somewhere on the screen. */
+    move(target: MoveTarget): void;
     onLayout(listener: (layout: RobotLayout) => void): Unsubscribe;
+    /** Whether a conversation is running; the robot listens for its name only when none is. */
+    setConversation(active: boolean): void;
+    /** The user called the robot by name. */
+    onWake(listener: () => void): Unsubscribe;
+    /** The robot set off (how it walks) or arrived (`null`). */
+    onWalk(listener: (walk: RobotWalk | null) => void): Unsubscribe;
     onMenuAction(listener: (action: MenuAction) => void): Unsubscribe;
   };
 }

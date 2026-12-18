@@ -5,7 +5,7 @@
  * with these schemas before acting on it, and checks the sender is one of its own windows.
  */
 import { z } from 'zod';
-import { ACTION_NAMES, CORNERS } from './desktop-protocol';
+import { ACTION_NAMES, DIRECTIONS, PLACES } from './desktop-protocol';
 
 export { INVOKE, PUSH, SEND } from './ipc-channels';
 
@@ -63,7 +63,13 @@ export const bubbleSchema = z.strictObject({
   width: z.number().int().min(0).max(480),
   height: z.number().int().min(0).max(360),
 });
-export const moveSchema = z.strictObject({ corner: z.enum(CORNERS) });
+export const conversationSchema = z.strictObject({ active: z.boolean() });
+export const moveSchema = z.strictObject({
+  place: z.enum(PLACES).optional(),
+  direction: z.enum(DIRECTIONS).optional(),
+  x: z.number().min(0).max(100).optional(),
+  y: z.number().min(0).max(100).optional(),
+});
 
 /** What the renderers know about the signed-in user. Tokens never leave the main process. */
 export interface AuthState {
@@ -80,6 +86,12 @@ export interface SignInEnded {
 /** Where the robot sits inside its (fit-to-content) surface. */
 export interface RobotLayout {
   readonly anchor: 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left';
+}
+
+/** How the robot is walking: which way it faces and its speed in pixels per second. */
+export interface RobotWalk {
+  readonly facing: 'left' | 'right';
+  readonly speed: number;
 }
 
 /** Right-click menu choices, forwarded to the robot's access gate. */

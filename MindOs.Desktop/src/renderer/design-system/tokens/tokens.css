@@ -18,6 +18,21 @@
   --mos-chrome-2: #cbd5e1;
   --mos-chrome-3: #94a3b8;
 
+  /* The robot's character */
+  --mos-robot-ink: #14213a;
+  --mos-robot-skin: #ffe3cf;
+  --mos-robot-skin-shade: #f2bfa2;
+  --mos-robot-blush: #ff9d94;
+  --mos-robot-hair: #2c3f6d;
+  --mos-robot-hair-shine: #6d8ac4;
+  --mos-robot-jacket: #25bdd4;
+  --mos-robot-sleeve: #1fa9c0;
+  --mos-robot-sleeve-far: #147f93;
+  --mos-robot-trousers: #2a3d66;
+  --mos-robot-trousers-far: #1b2947;
+  --mos-robot-mouth: #7a1f35;
+  --mos-robot-tongue: #ff8fa0;
+
   /* Surfaces and text (light) */
   --mos-surface-1: #f3f3f3;
   --mos-surface-2: #ffffff;

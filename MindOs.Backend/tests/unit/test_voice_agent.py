@@ -3,16 +3,18 @@
 from __future__ import annotations
 
 import json
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
 
 from mindos.modules.ai_settings.contracts import AnthropicBinding, GeminiBinding, InferenceFallback
-from mindos.modules.voice.agent.assistant import tool_answer
+from mindos.modules.voice.agent.assistant import MindOSAssistant, tool_answer
 from mindos.modules.voice.agent.metadata import MissingMetadataError, parse_metadata
 from mindos.modules.voice.agent.persona import build_instructions, greeting_instructions
 from mindos.modules.voice.agent.pipeline import AgentTuning, language_model, with_fallback
@@ -92,6 +94,48 @@ def test_commands_the_agent_builds_are_on_the_wire_contract() -> None:
         "args": {"resume": "open_ai_settings"},
     }
     assert wire in CONTRACT["valid"]["commands"]
+
+
+class _Desktop:
+    """Records what the agent sends."""
+
+    def __init__(self) -> None:
+        self.sent: list[Any] = []
+
+    async def send(self, command: Any) -> CommandResult:
+        self.sent.append(json.loads(COMMANDS.dump_json(command, exclude_none=True)))
+        return CommandResult(ok=True, message="Walking there now.")
+
+
+class _Context:
+    """The one part of ``RunContext`` the tools use."""
+
+    @asynccontextmanager
+    async def with_filler(self, *_: Any, **__: Any) -> AsyncIterator[None]:
+        yield
+
+
+@pytest.mark.parametrize(
+    ("given", "args"),
+    [
+        ({"place": "cursor"}, {"place": "cursor"}),
+        ({"direction": "left"}, {"direction": "left"}),
+        ({"x": 25.0, "y": 130.0}, {"x": 25.0, "y": 100.0}),
+    ],
+)
+async def test_move_robot_sends_where_to_walk(given: Any, args: Any) -> None:
+    desktop = _Desktop()
+    agent = MindOSAssistant(desktop=cast(Any, desktop), meta=_meta(), filler_delay=1)
+    answer = await agent.move_robot(cast(Any, _Context()), **given)
+    assert answer == "OK: Walking there now."
+    assert desktop.sent == [{"kind": "action", "name": "move_robot", "args": args}]
+
+
+async def test_move_robot_asks_when_it_has_nowhere_to_go() -> None:
+    desktop = _Desktop()
+    agent = MindOSAssistant(desktop=cast(Any, desktop), meta=_meta(), filler_delay=1)
+    assert (await agent.move_robot(cast(Any, _Context()))).startswith("NEEDS A PLACE")
+    assert desktop.sent == []
 
 
 # ── Sign-in answers ─────────────────────────────────────────────────────────

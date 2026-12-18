@@ -28,6 +28,7 @@ export const SEND = {
   robotMenu: 'robot:context-menu',
   robotHide: 'robot:hide',
   robotMove: 'robot:move',
+  robotConversation: 'robot:conversation',
 } as const;
 
 /** Push channels: main tells renderers. */
@@ -35,6 +36,8 @@ export const PUSH = {
   authChanged: 'auth:changed',
   authSignInEnded: 'auth:sign-in-ended',
   robotLayout: 'robot:layout',
+  robotWalk: 'robot:walk',
+  robotWake: 'robot:wake',
   robotMenuAction: 'robot:menu-action',
   configSaved: 'config:saved',
 } as const;

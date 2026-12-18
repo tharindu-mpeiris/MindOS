@@ -4,9 +4,9 @@
 export const strings = {
   robot: {
     label: 'Talk to MindOS',
-    firstLaunch: "Hi, I'm MindOS. Click me to talk.",
+    firstLaunch: "Hi, I'm MindOS. Say “Hi MindOS” or click me to talk.",
     unavailable: "Voice isn't available right now. Try again shortly.",
-    agentMissing: "I couldn't connect just now. Click me to try again.",
+    agentMissing: "I couldn't connect just now. Call me or click me to try again.",
     micBlocked: 'I need your microphone to hear you. Allow it in Windows settings.',
     signInNeeded: (reason: string) =>
       `You need to sign in first to ${reason}. Shall I open the sign-in window?`,

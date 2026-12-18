@@ -1,7 +1,7 @@
 # MindOs.Desktop
 
 The MindOS desktop robot: an Electron app whose only visible part is the robot, standing on the
-desktop over every other window. Click it to talk; drag it anywhere; right-click for its menu.
+desktop over every other window. Say "Hi MindOS" or click it to talk; drag it anywhere; right-click for its menu.
 Sign-in and AI settings open as dialogs only when needed. The design is in
 [docs/architecture/14-desktop-robot.md](../docs/architecture/14-desktop-robot.md) §6.
 

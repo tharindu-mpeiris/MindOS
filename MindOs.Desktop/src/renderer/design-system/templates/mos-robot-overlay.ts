@@ -43,6 +43,10 @@ export class MosRobotOverlay extends MosElement {
         justify-content: center;
         flex: none;
       }
+      /* The box around the robot lets clicks through; the drawing itself takes them. */
+      ::slotted([slot='robot']) {
+        pointer-events: none;
+      }
       :host([anchor^='top']) .robot {
         align-items: flex-start;
       }

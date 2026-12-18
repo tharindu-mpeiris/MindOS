@@ -2,7 +2,7 @@
  * What each robot action actually does on the desktop. Called only through the access gate,
  * never directly, so the sign-in rule can't be skipped.
  */
-import { type ActionCommand, ACTIONS, type CommandResult } from '../../../shared/desktop-protocol';
+import { type ActionCommand, ACTIONS, type CommandResult, type MoveTarget } from '../../../shared/desktop-protocol';
 
 /** What the actions need from the page. */
 export interface DesktopToolDeps {
@@ -53,11 +53,21 @@ export function createDesktopTools(deps: DesktopToolDeps): (command: ActionComma
         }, 2500);
         return done('Hidden. Ctrl+Shift+M brings it back.');
       case 'move_robot':
-        bridge.robot.move(command.args?.corner ?? 'bottom_right');
-        return done('Moved.');
+        bridge.robot.move(moveTarget(command.args));
+        // Answered as it sets off: a walk across the screen outlasts the agent's patience.
+        return done('Walking there now.');
       case 'end':
         await deps.endConversation();
         return done('Ended the conversation.');
     }
   };
+}
+
+/** Where a `move_robot` command points. With no destination at all, home: bottom right. */
+function moveTarget(args: ActionCommand['args']): MoveTarget {
+  const { corner, place = corner, x, y, direction } = args ?? {};
+  if (place) return { place };
+  if (direction) return { direction };
+  if (x !== undefined || y !== undefined) return { ...(x !== undefined ? { x } : {}), ...(y !== undefined ? { y } : {}) };
+  return { place: 'bottom_right' };
 }

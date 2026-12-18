@@ -2,6 +2,7 @@
  * The robot's reactive state: where it is in its state machine, and what its bubble says.
  */
 import { signal } from '@preact/signals-core';
+import type { RobotWalk } from '../../../shared/ipc-contract';
 import { type RobotEvent, type RobotState, transition } from './robot-machine';
 
 /** A choice the bubble offers (Yes / Not now). */
@@ -20,6 +21,9 @@ export interface Bubble {
 
 /** The robot's state; change it only through {@link dispatch}. */
 export const robotState = signal<RobotState>('idle');
+
+/** How the robot is walking, or `null` while it stands. */
+export const robotWalk = signal<RobotWalk | null>(null);
 
 /** The bubble's content. */
 export const bubble = signal<Bubble | null>(null);

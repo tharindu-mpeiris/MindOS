@@ -20,7 +20,8 @@ from mindos.modules.voice.agent.protocol import (
     ActionCommand,
     ActionName,
     CommandResult,
-    Corner,
+    Direction,
+    Place,
     action,
 )
 from mindos.modules.voice.domain import SessionMode
@@ -52,6 +53,11 @@ def tool_answer(name: ActionName, result: CommandResult) -> str:
     if result.status == "cancelled":
         return f"CANCELLED: {result.message}"
     return ("OK: " if result.ok else "FAILED: ") + result.message
+
+
+def _on_screen(percent: float | None) -> float | None:
+    """Keep a spoken position on the screen: a model may say 110 when it means the far edge."""
+    return None if percent is None else min(100.0, max(0.0, percent))
 
 
 class MindOSAssistant(Agent):
@@ -118,10 +124,36 @@ class MindOSAssistant(Agent):
     async def move_robot(
         self,
         context: RunContext[None],
-        corner: Annotated[Corner, Field(description="Which corner of the screen to move to.")],
+        place: Annotated[
+            Place | None,
+            Field(description="A named place. 'cursor' is next to the user's mouse pointer."),
+        ] = None,
+        direction: Annotated[
+            Direction | None,
+            Field(
+                description="A short walk this way from where you are, e.g. 'a bit to the left'."
+            ),
+        ] = None,
+        x: Annotated[
+            float | None,
+            Field(description="Percent across the screen: 0 is left, 100 right."),
+        ] = None,
+        y: Annotated[
+            float | None,
+            Field(description="Percent down the screen: 0 is top, 100 bottom."),
+        ] = None,
     ) -> str:
-        """Move the robot to a corner of the screen."""
-        return await self._run(context, "move_robot", action("move_robot", corner=corner))
+        """Walk to anywhere on the screen. The answer comes as you set off, not on arrival.
+
+        Give one of: a place, a direction, or x and y for any other spot ("a third of the way
+        across the top"). Leave the rest out.
+        """
+        if place is None and direction is None and x is None and y is None:
+            return "NEEDS A PLACE: ask the user where they'd like you to go."
+        command = action(
+            "move_robot", place=place, direction=direction, x=_on_screen(x), y=_on_screen(y)
+        )
+        return await self._run(context, "move_robot", command)
 
     @function_tool
     async def end_conversation(self, context: RunContext[None]) -> str:

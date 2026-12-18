@@ -59,7 +59,7 @@ class VoiceDefaults:
         suggested: Further voices offered alongside the default.
     """
 
-    voice: str = "794f9389-aac1-45b6-b726-9d9369183238"
+    voice: str = "a167e0f3-df7e-4d52-a9c3-f949145efdab"
     speed: SpeechSpeed = SpeechSpeed.NORMAL
     thinking_sound: bool = True
     suggested: tuple[VoiceOption, ...] = field(default=_SUGGESTED_VOICES)

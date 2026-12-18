@@ -14,9 +14,9 @@ accessibility) in §6; backend sections match the code as built.
 Revision 3 (2026-12-01): the backend is **Python** — a modular monolith built with Clean
 Architecture, DDD and vertical slices (§4, §7, ADR-D8). This replaces the .NET plan in revision 2.
 
-Robot design: [robot-preview.png](../design/robot-preview.png) (states),
-[robot-desktop-corner.png](../design/robot-desktop-corner.png) and
-[robot-desktop-dragged.png](../design/robot-desktop-dragged.png) (real size on a 1920×1080 desktop).
+Robot design: [robot-human-preview.png](../design/robot-human-preview.png) (states and walk) and
+[robot-human-desktop.png](../design/robot-human-desktop.png) (real size on a desktop). The earlier
+design is in [robot-preview.png](../design/robot-preview.png).
 
 ---
 
@@ -480,14 +480,38 @@ stateDiagram-v2
 
 **Visual states** (approved design)
 
-- Idle — cyan eyes, 5 s blink cycle.
-- Listening / Hearing — glow ring whose intensity follows the mic level.
-- Thinking — amber eyes, glancing aside.
-- Speaking — green eyes; the chest voice meter replaces the "AI" badge.
-- Error / Offline — red, narrowed eyes.
+A cartoon person whose ear discs, chest light and soles take the state's colour.
 
-Animation uses `transform` and `opacity` only, at 120–240 ms with ease-out for state changes. It
-pauses for `prefers-reduced-motion` and while the robot is hidden.
+- Idle — cyan, arms down, 5 s blink cycle.
+- Listening / Hearing — a hand to the ear; nods while the user speaks.
+- Thinking — amber, a hand to the chin, glancing up.
+- Speaking — green. The lips follow the sound of the agent's voice (`features/voice/mouth-shape.ts`
+  reads loudness and brightness from its audio track; the thinking sound is ignored). The hands
+  gesture in time with it, weight shifts between the legs, and a conversation opens with a wave.
+- Error / Offline — red lights, worried brows, open hands.
+
+The joints are computed in `design-system/foundations/robot-rig.ts` and drawn as SVG by
+`mos-robot`. Frames are drawn only while something moves, so an idle robot costs only its blink.
+With `prefers-reduced-motion` each state is a still pose.
+
+**Calling it by name** (`main/platform/wake-word.ts`)
+
+- "Hi MindOS", "Hey Minds", or just "Hi" or "Hello" on its own starts a conversation, with no click.
+- Windows' own offline speech recogniser listens in a helper process. Nothing it hears leaves the
+  computer; audio is sent only once a conversation has started.
+- It stops, and releases the microphone, during a conversation, while the robot is hidden and
+  while the screen is locked. The robot's menu turns it off ("Answer to “Hi MindOS”").
+- It needs Windows' English (US) speech recogniser. Without it, or without a microphone, the robot
+  is started by a click as before.
+
+**Walking**
+
+- `move_robot` walks to a named place (corners, edges, centre, beside the mouse pointer), a short
+  way in a direction, or any point given in percent of the work area.
+- The main process moves the surface in a straight line at 170 px/s, faster for long distances so
+  no walk takes more than 7 s, and tells the page which way to face and how fast to step.
+- The agent is answered as the robot sets off. Dragging, hiding or a display change stops the
+  walk; a new command replaces it. With reduced motion the robot goes there directly.
 
 ### 6.7 Sign-in and model configuration dialogs
 
@@ -611,9 +635,9 @@ Defined in `shared/ipc-channels.ts` (names) and `shared/ipc-contract.ts` (schema
   `auth:sign-out`, `dialog:open {dialog, reason?}` (refused for model-config without a session).
 - Send (renderer tells): `robot:drag-start`, `robot:drag-move {dx, dy}`, `robot:drag-end`,
   `robot:set-hit-test {inside}`, `robot:bubble {open, width, height}`, `robot:context-menu`,
-  `robot:hide`, `robot:move {corner}`, `dialog:close-self`, `config:saved`.
+  `robot:hide`, `robot:move {place | direction | x, y}`, `robot:conversation {active}`, `dialog:close-self`, `config:saved`.
 - Push (main tells): `auth:changed {signedIn, userName?}`, `auth:sign-in-ended {outcome}`,
-  `robot:layout {anchor}`, `robot:menu-action`, `config:saved`.
+  `robot:layout {anchor}`, `robot:walk {facing, speed} | null`, `robot:wake`, `robot:menu-action`, `config:saved`.
 
 Renderers only ever see `{signedIn, userName}`. Every payload is validated with zod in the main
 process, and the sender must be one of the app's own windows.
@@ -963,12 +987,12 @@ the participant identity is per session (`desktop-<session id>`), so it doesn't 
   reply tries the chosen model again.
 - Per turn: `RecordVoiceTurn`. On close and on shutdown: `EndVoiceSession(from_worker=True)`.
 - **One tool set, gated per call:** `open_ai_settings` and `sign_out` (confirmed) need sign-in;
-  `open_sign_in(resume)`, `hide_robot`, `move_robot(corner)` and `end_conversation` are open.
+  `open_sign_in(resume)`, `hide_robot`, `move_robot(place | direction | x, y)` and `end_conversation` are open.
   For a guest the desktop's gate answers `sign_in_required` with the reason, and the agent asks
   the sign-in question. An `auth_changed` event from the desktop switches the conversation to
   signed-in and the agent acknowledges it without asking the user to repeat themselves.
 - The speech pipeline (turn detection, adaptive barge-in, preemptive generation, BVC noise
-  cancellation, fillers, the "still there?" check-in) moved over unchanged from the former `MindOs.Voice` worker.
+  cancellation, fillers, the quiet ending after 30 s of silence) came from the former `MindOs.Voice` worker.
 
 **Verified end to end** (step 6, against LiveKit Cloud and Gemini, locally and in Docker): guest
 session without sign-in → agent joins and greets (5 s in Docker) → "Please open the AI settings"

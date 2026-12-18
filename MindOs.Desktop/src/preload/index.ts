@@ -63,10 +63,15 @@ const bridge: MindosBridge = {
     hide: () => {
       ipcRenderer.send(SEND.robotHide);
     },
-    move: (corner) => {
-      ipcRenderer.send(SEND.robotMove, { corner });
+    move: (target) => {
+      ipcRenderer.send(SEND.robotMove, target);
     },
+    setConversation: (active) => {
+      ipcRenderer.send(SEND.robotConversation, { active });
+    },
+    onWake: (listener) => listen(PUSH.robotWake, listener),
     onLayout: (listener) => listen(PUSH.robotLayout, listener),
+    onWalk: (listener) => listen(PUSH.robotWalk, listener),
     onMenuAction: (listener) => listen(PUSH.robotMenuAction, listener),
   },
 };

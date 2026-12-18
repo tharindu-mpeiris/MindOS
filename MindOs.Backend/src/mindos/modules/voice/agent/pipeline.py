@@ -78,7 +78,7 @@ class AgentTuning:
         preemptive_generation: Start replying on a stable partial transcript.
         thinking_sound: Soft keyboard sound while thinking.
         filler_delay_seconds: Seconds a step may run before "one sec".
-        away_timeout_seconds: Silence before "still there?"; a second one ends the call.
+        away_timeout_seconds: Silence before the conversation quietly ends.
         command_timeout_seconds: How long a desktop action may take.
         noise_cancellation: ``auto`` enables it on LiveKit Cloud, where the model is served.
     """
@@ -88,7 +88,7 @@ class AgentTuning:
     livekit_api_secret: str = field(repr=False)
     stt_model: str = "deepgram/nova-3"
     tts_model: str = "cartesia/sonic-3.5"
-    tts_voice: str = "794f9389-aac1-45b6-b726-9d9369183238"
+    tts_voice: str = "a167e0f3-df7e-4d52-a9c3-f949145efdab"
     temperature: float = 0.7
     llm_timeout_ms: int = 8_000
     fallback_model: str = "google/gemini-2.5-flash"
@@ -105,7 +105,7 @@ class AgentTuning:
     preemptive_generation: bool = True
     thinking_sound: bool = True
     filler_delay_seconds: float = 1.2
-    away_timeout_seconds: float = 15.0
+    away_timeout_seconds: float = 30.0
     command_timeout_seconds: float = 30.0
     noise_cancellation: str = "auto"
 

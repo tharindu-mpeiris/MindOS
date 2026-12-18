@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>MindOS Human-like Robot Preview</title>
+<style>
+  :root { --accent: hsl(187 85% 53%); --think: hsl(43 96% 56%); --speak: hsl(142 69% 58%); --bad: hsl(0 84% 62%); }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: "Segoe UI", system-ui, sans-serif; background: #e9eef4; color: #16233a; }
+  .sheet { width: 1400px; padding: 40px 48px 48px; }
+  h1 { font-size: 28px; font-weight: 650; }
+  h2 { font-size: 17px; font-weight: 600; margin: 34px 0 12px; }
+  .sub { color: #51607a; font-size: 15px; margin-top: 6px; }
+  svg { display: block; overflow: visible; }
+  .top { display: flex; gap: 24px; margin-top: 24px; }
+  .hero { flex: 1; background: #fff; border-radius: 18px; display: flex; justify-content: space-around; padding: 26px 20px 18px; }
+  .row { display: flex; background: #fff; border-radius: 18px; padding: 22px 12px 18px; }
+  .cell { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; }
+  .desk { position: relative; width: 1400px; height: 788px; overflow: hidden;
+          background: linear-gradient(160deg, #123a6b, #2b7bb9 55%, #8ecbe6); }
+  .win { position: absolute; left: 250px; top: 90px; width: 720px; height: 440px; border-radius: 9px; background: #fbfbfb;
+         box-shadow: 0 18px 44px rgb(0 0 0 / .35); padding: 14px 20px; font-size: 13px; color: #333; }
+  .win i { display: block; height: 9px; border-radius: 4px; background: #e2e6ec; margin-top: 18px; }
+  .bar { position: absolute; inset: auto 0 0; height: 48px; background: rgb(240 244 250 / .93); display: flex; justify-content: center; align-items: center; gap: 12px; }
+  .bar b { width: 26px; height: 26px; border-radius: 6px; background: #7fa6d6; }
+  .bar b:first-child { background: #1473e6; }
+  .at { position: absolute; }
+  .say { position: absolute; background: rgb(9 17 31 / .94); color: #e2e8f0; border-radius: 14px; padding: 10px 14px; font-size: 14px; white-space: nowrap; }
+  .path { position: absolute; inset: 0; }
+  body.desktop .sheet, body:not(.desktop) .desk { display: none; }
+</style>
+</head>
+<body>
+<div class="sheet">
+  <h1>MindOS robot: human-like cartoon design</h1>
+  <p class="sub">Hair, face, jacket, hands, jointed arms and legs. The ear discs and chest light keep it a robot, and change colour with its state.</p>
+  <div class="top"><div class="hero" id="hero"></div></div>
+  <h2>Voice states</h2><div class="row" id="states"></div>
+  <h2>Walking cycle</h2><div class="row" id="walk"></div>
+</div>
+<div class="desk">
+  <div class="win">Notes<i style="width:60%"></i><i style="width:88%"></i><i style="width:74%"></i><i style="width:81%"></i><i style="width:45%"></i></div>
+  <svg class="path" viewBox="0 0 1400 788"><path d="M250 660 L1225 728" stroke="#fff" stroke-width="3" stroke-dasharray="2 12" stroke-linecap="round" opacity=".75"/></svg>
+  <div id="desk"></div>
+  <div class="bar"><b></b><b></b><b></b><b></b><b></b></div>
+</div>
+<script>
+// Geometry is the real robot surface, 140 x 160. Feet stand on y = 152.
+const INK = '#14213a', TONES = { idle: 'var(--accent)', listening: 'var(--accent)', thinking: 'var(--think)', speaking: 'var(--speak)', error: 'var(--bad)' };
+const rad = (d) => d * Math.PI / 180;
+const limb = (x, y, a, b, l1, l2, w, c1, c2, end) => `<g transform="translate(${x} ${y}) rotate(${a})">
+  <g transform="translate(0 ${l1}) rotate(${b})"><path d="M0 0V${l2}" stroke="${INK}" stroke-width="${w + 3}" stroke-linecap="round"/>
+  <g transform="translate(0 ${l2})">${end}</g><path d="M0 0V${l2}" stroke="${c2}" stroke-width="${w}" stroke-linecap="round"/></g>
+  <path d="M0 0V${l1}" stroke="${INK}" stroke-width="${w + 3}" stroke-linecap="round"/><path d="M0 0V${l1}" stroke="${c1}" stroke-width="${w}" stroke-linecap="round"/>
+  <path d="M0 ${l1 - 1}V${l1 + 1}" stroke="${c2}" stroke-width="${w - 1}" stroke-linecap="round"/></g>`;
+const hand = (open) => `<g stroke="${INK}" stroke-width="1.5" fill="#f4f7fb">${open
+  ? '<path d="M-3 4V11M0 4V12.5M3 4V11M-4 2L-7.5 5" stroke-width="5.4" stroke-linecap="round"/><path d="M-3 4V11M0 4V12.5M3 4V11M-4 2L-7.5 5" stroke="#f4f7fb" stroke-width="2.8" stroke-linecap="round"/>' : ''}
+  <circle cy="4" r="5.2"/>${open ? '' : '<path d="M1.5 3.5Q3 5.5 1 7" fill="none"/>'}</g>`;
+const arm = (x, y, a, b, open, far) => limb(x, y, a, b, 13, 12, 8, far ? '#147f93' : '#1fa9c0', far ? '#147f93' : '#1fa9c0', hand(open));
+// dir: 1 = side shoe pointing right, 0 = seen from the front
+const shoe = (r, side, far) => `<g transform="rotate(${r})" stroke="${INK}" stroke-width="1.5">${side
+  ? `<path d="M-6 -2H4Q6 3 12 4Q15 6 14 10H-6Z" fill="${far ? '#cdd6e2' : '#fff'}" stroke-linejoin="round"/><path d="M-6 9.5H14" stroke="var(--t)" stroke-width="2.6"/>`
+  : `<path d="M-6 0Q0 -4 6 0Q9 5 8 10H-8Q-9 5 -6 0Z" fill="#fff"/><path d="M-8 9.5H8" stroke="var(--t)" stroke-width="2.6"/>`}</g>`;
+const leg = (x, a, b, side, far) => limb(x, 110, a, b, 15, 14, 9, far ? '#1b2947' : '#2a3d66', far ? '#1b2947' : '#2a3d66', shoe(-(a + b) * .75, side, far));
+
+function head(look, turn, tilt) {
+  const s = turn * 7, e = { idle: [0, 0], listening: [0, 0], thinking: [2, -3], speaking: [0, 0], error: [0, 1] }[look];
+  const eye = (x) => `<g transform="translate(${x + s} 45)"><ellipse rx="6" ry="7.4" fill="#fff" stroke="${INK}" stroke-width="1.4"/>
+    <ellipse cx="${e[0] + turn * 1.4}" cy="${e[1] + .6}" rx="4.1" ry="5.2" fill="${look === 'error' ? 'var(--accent)' : 'var(--t)'}"/><ellipse cx="${e[0] + turn * 1.4}" cy="${e[1] + .9}" rx="2.2" ry="3" fill="${INK}"/><circle cx="${e[0] + turn * 1.4 + 1.6}" cy="${e[1] - 1.6}" r="1.5" fill="#fff"/></g>`;
+  const brow = { idle: ['M53 34Q58 31 63 33', 'M77 33Q82 31 87 34'], listening: ['M53 32Q58 28 63 31', 'M77 31Q82 28 87 32'], thinking: ['M53 33Q58 30 63 32', 'M77 34.5L87 33.5'], speaking: ['M53 33Q58 29 63 32', 'M77 32Q82 29 87 33'], error: ['M53 35L63 31', 'M77 31L87 35'] }[look];
+  const mouth = { idle: '<path d="M64 58Q70 64 76 58" fill="none"/>', listening: '<path d="M66 59Q70 62 74 59" fill="none"/>', thinking: '<path d="M67 60.5Q71 58.5 75 60" fill="none"/>', speaking: '<path d="M63 57H77Q76 66 70 66Q64 66 63 57Z" fill="#7a1f35"/><path d="M66 63.5Q70 61 74 63.5Q72 66 70 66Q68 66 66 63.5Z" fill="#ff8fa0" stroke="none"/>', error: '<path d="M65 62Q70 57 75 62" fill="none"/>' }[look];
+  const ear = (x) => `<circle cx="${x}" cy="47" r="7.5" fill="#cbd5e1" stroke="${INK}" stroke-width="1.8"/><circle cx="${x}" cy="47" r="3.6" fill="var(--t)"/>`;
+  return `<g transform="rotate(${tilt} 70 70)">
+    ${turn ? '' : ear(100)}${ear(40 - turn * -2)}
+    <path d="M40 40Q40 15 70 15Q100 15 100 40V48Q99 71 70 71Q41 71 40 48Z" fill="#ffe3cf" stroke="${INK}" stroke-width="2"/>
+    <path d="M47 62Q55 70 70 70Q85 70 93 62" fill="none" stroke="#f2bfa2" stroke-width="1.4"/>
+    <ellipse cx="${50 + s}" cy="56" rx="4" ry="2.5" fill="#ff9d94" opacity=".65"/><ellipse cx="${90 + s * .6}" cy="56" rx="4" ry="2.5" fill="#ff9d94" opacity=".65"/>
+    ${eye(58)}${eye(82)}
+    <g transform="translate(${s} 0)" stroke="${INK}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g fill="none" stroke-width="2.4"><path d="${brow[0]}"/><path d="${brow[1]}"/></g>${mouth}</g>
+    <path d="M38 43Q33 20 50 12Q58 2 74 6Q80 1 88 4Q86 8 87 10Q106 18 102 43Q98 37 97 30Q88 31 81 24Q79 29 74 30Q68 29 66 24Q58 32 45 31Q43 38 38 43Z" fill="#2c3f6d" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M52 17Q61 9 73 12" fill="none" stroke="#6d8ac4" stroke-width="3" stroke-linecap="round"/>
+    ${turn ? ear(42) : ''}</g>`;
+}
+const torso = (turn) => `<path d="M66 68H74V78H66Z" fill="#94a3b8" stroke="${INK}" stroke-width="1.6"/>
+  <path d="M${turn ? 56 : 52} 82Q${turn ? 57 : 54} 75 63 75H77Q${turn ? 83 : 86} 75 ${turn ? 84 : 88} 82L${turn ? 83 : 86} 110Q70 115 ${turn ? 57 : 54} 110Z" fill="#25bdd4" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M62 75L${70 + turn * 4} 85L78 75Z" fill="#f4f7fb" stroke="${INK}" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M${70 + turn * 4} 85V111" stroke="${INK}" stroke-width="1.3"/>
+  <path d="M${turn ? 57 : 54} 106Q70 111 ${turn ? 83 : 86} 106" fill="none" stroke="#f4f7fb" stroke-width="2.4"/>
+  <circle cx="${turn ? 79 : 79}" cy="94" r="4.6" fill="${INK}"/><circle cx="79" cy="94" r="2.9" fill="var(--t)"/>`;
+
+function front(look, o = {}) {
+  const { l = [14, -8, 0], r = [-14, 8, 0], tilt = 0, over = false } = o;
+  const arms = arm(54, 82, ...l) + arm(86, 82, ...r);
+  return `<g style="--t:${TONES[look]}">${leg(62, 2, 0, 0)}${leg(78, -2, 0, 0)}${over ? '' : arms}${torso(0)}${head(look, 0, tilt)}${over ? arms : ''}</g>`;
+}
+function walking(phase, look = 'idle') {
+  const pose = (p) => { const a = -27 * Math.sin(p), b = 6 + 46 * Math.max(0, Math.cos(p)); return { a, b, y: 15 * Math.cos(rad(a)) + 14 * Math.cos(rad(a + b)) }; };
+  const n = pose(phase), f = pose(phase + Math.PI), dy = 29 - Math.max(n.y, f.y); // keep the supporting foot on the ground
+  const swing = 30 * Math.sin(phase);
+  return `<g style="--t:${TONES[look]}" transform="translate(0 ${dy})">${arm(73, 83, -swing, -28, 0, 1)}${leg(73, f.a, f.b, 1, 1)}${leg(67, n.a, n.b, 1, 0)}${torso(1)}${head(look, 1, 2)}${arm(65, 84, swing, -28, 0, 0)}</g>`;
+}
+const svg = (body, h, flip) => `<svg width="${h * 140 / 160}" height="${h}" viewBox="0 0 140 160" fill="none"><ellipse cx="70" cy="151" rx="27" ry="4" fill="#0b1a33" opacity=".18"/>${flip ? `<g transform="translate(140 0) scale(-1 1)">${body}</g>` : body}</svg>`;
+const cell = (s, label) => `<div class="cell">${s}<span>${label}</span></div>`;
+const $ = (id) => document.getElementById(id);
+const wave = { r: [-112, -34, 1], tilt: -5, over: true };
+
+$('hero').innerHTML = cell(svg(front('idle', wave), 400), 'Hello') + cell(svg(front('idle'), 400), 'Standing') + cell(`<div id="live">${svg(walking(1.5), 400)}</div>`, 'Walking');
+$('states').innerHTML = cell(svg(front('idle'), 190), 'Ready') + cell(svg(front('listening', { l: [150, 22, 1], tilt: -6 }), 190), 'Listening')
+  + cell(svg(front('thinking', { r: [-18, 140, 0], tilt: 4, over: true }), 190), 'Thinking') + cell(svg(front('speaking', { l: [40, 70, 1], r: [-40, -70, 1] }), 190), 'Speaking')
+  + cell(svg(front('error', { l: [24, 12, 1], r: [-24, -12, 1], tilt: 3 }), 190), 'Problem');
+$('walk').innerHTML = [0, 1, 2, 3, 4, 5].map((i) => cell(svg(walking(.5 + i * Math.PI / 3), 190), i + 1)).join('');
+const at = (x, y, s, o = 1) => `<div class="at" style="left:${x}px;top:${y}px;opacity:${o}">${s}</div>`;
+$('desk').innerHTML = at(180, 504, svg(walking(.5), 160), .35) + at(500, 526, svg(walking(1.8), 160), .5) + at(820, 549, svg(walking(3.4), 160), .75)
+  + at(1155, 573, svg(front('speaking', wave), 160)) + '<div class="say" style="right:34px;top:524px">I\'m in the corner now.</div>'
+  + '<div class="say" style="left:120px;top:458px;opacity:.8">On my way!</div>';
+
+const query = new URLSearchParams(location.search);
+if (query.has('desktop')) document.body.classList.add('desktop');
+else if (!query.has('still') && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  const tick = (t) => { $('live').innerHTML = svg(walking(t / 150), 400); requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>

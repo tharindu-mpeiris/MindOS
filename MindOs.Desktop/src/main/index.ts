@@ -3,11 +3,13 @@
  * shortcut, microphone permission, and wiring.
  */
 import { resolve } from 'node:path';
-import { app, globalShortcut, session } from 'electron';
+import { app, globalShortcut, powerMonitor, session } from 'electron';
 import { ApiProxy } from './api/api-proxy';
 import { AuthSession } from './auth/auth-session';
 import { IS_DEV, PROTOCOL, RENDERER_DEV_URL } from './config';
 import { registerHandlers } from './ipc/register-handlers';
+import { WakeWord } from './platform/wake-word';
+import { PUSH } from '../shared/ipc-contract';
 import { registerAppScheme, serveRenderer } from './windows/app-protocol';
 import { Dialogs } from './windows/dialogs';
 import { RobotOverlay } from './windows/robot-overlay';
@@ -27,6 +29,9 @@ async function start(): Promise<void> {
   const auth = new AuthSession();
   const robot = new RobotOverlay();
   const dialogs = new Dialogs();
+  const wakeWord = new WakeWord(() => {
+    robot.browserWindow?.webContents.send(PUSH.robotWake);
+  });
   const quit = (): void => {
     app.quit();
   };
@@ -55,9 +60,27 @@ async function start(): Promise<void> {
     callback(ours && permission === 'media');
   });
 
-  registerHandlers({ robot, dialogs, auth, api: new ApiProxy(auth), quit });
+  registerHandlers({ robot, dialogs, auth, api: new ApiProxy(auth), wakeWord, quit });
   await auth.restore();
-  await robot.create();
+  const overlay = await robot.create();
+
+  // Listening for its name stops whenever nobody could expect the robot to answer.
+  overlay.on('hide', () => {
+    wakeWord.pause('hidden', true);
+  });
+  overlay.on('show', () => {
+    wakeWord.pause('hidden', false);
+  });
+  powerMonitor.on('lock-screen', () => {
+    wakeWord.pause('locked', true);
+  });
+  powerMonitor.on('unlock-screen', () => {
+    wakeWord.pause('locked', false);
+  });
+  app.on('will-quit', () => {
+    wakeWord.stop();
+  });
+  await wakeWord.start();
 
   globalShortcut.register(TOGGLE_SHORTCUT, () => {
     robot.toggle();

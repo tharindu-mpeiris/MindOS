@@ -12,6 +12,7 @@ import {
   dragMoveSchema,
   hitTestSchema,
   INVOKE,
+  conversationSchema,
   moveSchema,
   PUSH,
   SEND,
@@ -21,6 +22,7 @@ import type { AuthSession } from '../auth/auth-session';
 import { showRobotMenu } from '../menu/robot-menu';
 import { deviceId } from '../platform/device-id';
 import type { Dialogs } from '../windows/dialogs';
+import type { WakeWord } from '../platform/wake-word';
 import type { RobotOverlay } from '../windows/robot-overlay';
 import { isOwnWindow } from '../windows/window-factory';
 
@@ -30,6 +32,7 @@ export interface HandlerDeps {
   readonly dialogs: Dialogs;
   readonly auth: AuthSession;
   readonly api: ApiProxy;
+  readonly wakeWord: WakeWord;
   readonly quit: () => void;
 }
 
@@ -50,7 +53,7 @@ export function broadcast(channel: string, payload?: unknown): void {
 }
 
 /** Register every handler. */
-export function registerHandlers({ robot, dialogs, auth, api, quit }: HandlerDeps): void {
+export function registerHandlers({ robot, dialogs, auth, api, wakeWord, quit }: HandlerDeps): void {
   const handle = (channel: string, fn: (event: IpcMainInvokeEvent, payload: unknown) => unknown) => {
     ipcMain.handle(channel, (event, payload: unknown) => {
       if (!trusted(event)) throw new Error('Unknown sender.');
@@ -108,13 +111,16 @@ export function registerHandlers({ robot, dialogs, auth, api, quit }: HandlerDep
   });
   on(SEND.robotMenu, () => {
     const window = robot.browserWindow;
-    if (window) showRobotMenu(window, auth.state, quit);
+    if (window) showRobotMenu(window, auth.state, wakeWord, quit);
   });
   on(SEND.robotHide, () => {
     robot.hide();
   });
+  on(SEND.robotConversation, (_e, payload) => {
+    wakeWord.pause('conversation', parse(conversationSchema, payload).active);
+  });
   on(SEND.robotMove, (_e, payload) => {
-    robot.moveTo(parse(moveSchema, payload).corner);
+    robot.moveTo(parse(moveSchema, payload));
   });
 
   // ── Auth events → every window ────────────────────────────────────────────

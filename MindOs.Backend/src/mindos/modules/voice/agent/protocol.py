@@ -23,6 +23,22 @@ type ActionName = Literal[
     "open_sign_in", "hide_robot", "move_robot", "end", "open_ai_settings", "sign_out"
 ]
 type Corner = Literal["top_left", "top_right", "bottom_left", "bottom_right"]
+#: Where the robot can walk by name; ``cursor`` is beside the mouse pointer.
+type Place = Literal[
+    "top_left",
+    "top_right",
+    "bottom_left",
+    "bottom_right",
+    "top",
+    "bottom",
+    "left",
+    "right",
+    "center",
+    "cursor",
+]
+type Direction = Literal["left", "right", "up", "down"]
+#: A position as a percentage of the screen's width or height.
+type Percent = Annotated[float, Field(ge=0, le=100)]
 type Access = Literal["open", "signedIn"]
 
 
@@ -62,7 +78,12 @@ class ActionArgs(BaseModel):
 
     model_config = _STRICT
     resume: ActionName | None = None
+    # What agents sent before `place` existed; desktops still understand it.
     corner: Corner | None = None
+    place: Place | None = None
+    direction: Direction | None = None
+    x: Percent | None = None
+    y: Percent | None = None
     confirmed: bool | None = None
     reason: str | None = Field(default=None, max_length=64)
 

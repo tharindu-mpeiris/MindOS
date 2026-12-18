@@ -65,7 +65,7 @@ class AppSettings(BaseSettings):
     # Speech models, through LiveKit Inference (billed to the LiveKit key).
     voice_stt_model: str = "deepgram/nova-3"
     voice_tts_model: str = "cartesia/sonic-3.5"
-    voice_tts_voice: str = "794f9389-aac1-45b6-b726-9d9369183238"
+    voice_tts_voice: str = "a167e0f3-df7e-4d52-a9c3-f949145efdab"
     voice_noise_cancellation: Literal["auto", "on", "off"] = "auto"
     voice_metrics_port: int | None = 9465
 

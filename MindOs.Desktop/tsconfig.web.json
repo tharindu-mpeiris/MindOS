@@ -5,5 +5,5 @@
     "types": ["node", "vite/client"],
     "tsBuildInfoFile": "./node_modules/.cache/tsbuildinfo.web"
   },
-  "include": ["src/renderer/**/*", "src/shared/**/*", "src/preload/api.ts", "src/main/platform/geometry.ts", "tests/**/*"]
+  "include": ["src/renderer/**/*", "src/shared/**/*", "src/preload/api.ts", "src/main/platform/geometry.ts", "src/main/platform/wake-word.ts", "tests/**/*"]
 }

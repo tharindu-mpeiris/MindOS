@@ -56,9 +56,36 @@ export const CORNERS = ['top_left', 'top_right', 'bottom_left', 'bottom_right'] 
 /** One screen corner. */
 export type Corner = (typeof CORNERS)[number];
 
+/** Named places the robot can walk to. `cursor` is beside the mouse pointer. */
+export const PLACES = [...CORNERS, 'top', 'bottom', 'left', 'right', 'center', 'cursor'] as const;
+/** One named place. */
+export type Place = (typeof PLACES)[number];
+
+/** Directions for a short walk from where the robot stands. */
+export const DIRECTIONS = ['left', 'right', 'up', 'down'] as const;
+/** One direction. */
+export type Direction = (typeof DIRECTIONS)[number];
+
+/** Where to walk: a named place, a short way in a direction, or a point in percent of the screen. */
+export interface MoveTarget {
+  readonly place?: Place | undefined;
+  readonly direction?: Direction | undefined;
+  /** 0 is the left edge, 100 the right. */
+  readonly x?: number | undefined;
+  /** 0 is the top edge, 100 the bottom. */
+  readonly y?: number | undefined;
+}
+
+const percent = z.number().check(z.minimum(0), z.maximum(100));
+
 const actionArgs = z.strictObject({
   resume: z.optional(z.enum(ACTION_NAMES)),
+  // `corner` is what agents sent before `place` existed; still understood.
   corner: z.optional(z.enum(CORNERS)),
+  place: z.optional(z.enum(PLACES)),
+  direction: z.optional(z.enum(DIRECTIONS)),
+  x: z.optional(percent),
+  y: z.optional(percent),
   confirmed: z.optional(z.boolean()),
   reason: z.optional(z.string().check(z.maxLength(64))),
 });

@@ -230,35 +230,26 @@ def _report(
 
 
 def _handle_silence(session: AgentSession[None], desktop: DesktopBridge) -> None:
-    """Check in once when the user goes quiet; end the call if they stay quiet.
+    """End the conversation quietly once the user has gone quiet.
 
-    A person on a call says "still there?" before hanging up. They don't hang up silently,
-    and they don't keep asking. Speaking again resets it.
+    No "still there?" and no goodbye: the robot is one call away, so it simply goes back to
+    waiting, the way a person in the room would.
     """
-    check_ins = 0
+    ending = False
 
     @session.on("user_state_changed")
     def _on_user_state(event: UserStateChangedEvent) -> None:
-        nonlocal check_ins
-        if event.new_state == "speaking":
-            check_ins = 0
+        nonlocal ending
+        if event.new_state != "away" or ending:
             return
-        if event.new_state != "away":
-            return
-        check_ins += 1
-        if check_ins == 1:
-            session.generate_reply(
-                instructions="The user has gone quiet. Check, in a few casual words, whether "
-                "they're still there or need anything else."
-            )
-            return
+        ending = True
+        _spawn(end())
 
-        async def goodbye() -> None:
-            handle = session.say("I'll let you go. Just click me when you need me.")
-            await handle.wait_for_playout()
-            await desktop.send(action("end", reason="idle"))
-
-        _spawn(goodbye())
+    async def end() -> None:
+        nonlocal ending
+        result = await desktop.send(action("end", reason="idle"))
+        # The desktop didn't hear it: the next silence tries again.
+        ending = result.ok
 
 
 def _thinking_sound() -> BackgroundAudioPlayer:

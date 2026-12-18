@@ -8,6 +8,7 @@
 import type { AuthChangedEvent } from '../../../shared/desktop-protocol';
 import { api } from '../../core/api-client';
 import { AgentMissingError, type LiveSession, openLiveSession, type SessionHandlers } from './live-session';
+import { MOUTH_CLOSED, type MouthShape } from './mouth-shape';
 
 interface Grant {
   readonly sessionId: string;
@@ -28,6 +29,11 @@ export class VoiceController {
   /** Whether a conversation is running. */
   get active(): boolean {
     return this.session !== undefined;
+  }
+
+  /** The shape of the agent's mouth right now; closed outside a conversation. */
+  mouth(): MouthShape {
+    return this.session?.mouth() ?? MOUTH_CLOSED;
   }
 
   /**

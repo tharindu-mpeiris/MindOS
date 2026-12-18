@@ -115,7 +115,7 @@ development.
 
    Or build the installer with `npm run package` and install `release/MindOS Setup <version>.exe`.
 
-Click the robot to talk. Right-click it for its menu; `Ctrl+Shift+M` shows or hides it.
+Say "Hi MindOS" or click the robot to talk. Right-click it for its menu; `Ctrl+Shift+M` shows or hides it.
 
 ## Configuration
 

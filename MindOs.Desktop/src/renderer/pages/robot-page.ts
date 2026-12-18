@@ -18,7 +18,7 @@ import { PendingIntent } from '../features/access/pending-intent';
 import { authState, trackAuth } from '../features/auth/auth.store';
 import { attachDrag } from '../features/robot/drag-controller';
 import { inConversation } from '../features/robot/robot-machine';
-import { bubble, dispatch, hush, robotState, say } from '../features/robot/robot.store';
+import { bubble, dispatch, hush, robotState, robotWalk, say } from '../features/robot/robot.store';
 import { createDesktopTools } from '../features/voice/desktop-tools';
 import { VoiceController } from '../features/voice/voice-controller';
 
@@ -150,6 +150,8 @@ export async function mountRobotPage(root: HTMLElement): Promise<void> {
     }, BUBBLE_LINGER_MS);
   }
 
+  const mouthSource = () => voice.mouth();
+
   // ── Render ───────────────────────────────────────────────────────────────
   const view = () => html`<mos-robot-overlay .anchor=${layout.anchor}>
     ${bubble.value
@@ -182,7 +184,7 @@ export async function mountRobotPage(root: HTMLElement): Promise<void> {
         bridge.robot.openMenu();
       }}
     >
-      <mos-robot .look=${robotState.value}></mos-robot>
+      <mos-robot .look=${robotState.value} .gait=${robotWalk.value} .mouthSource=${mouthSource}></mos-robot>
     </div>
   </mos-robot-overlay>`;
 
@@ -210,6 +212,10 @@ export async function mountRobotPage(root: HTMLElement): Promise<void> {
     render(view(), root);
   });
 
+  bridge.robot.onWalk((walk) => {
+    robotWalk.value = walk;
+  });
+
   // Click-through everywhere except the robot and its bubble.
   document.addEventListener('mousemove', (event) => {
     const target = event.target instanceof Element ? event.target.closest('.hit') : null;
@@ -234,6 +240,13 @@ export async function mountRobotPage(root: HTMLElement): Promise<void> {
       },
     });
   }
+  // Called by name: start talking. Never ends a conversation, unlike a click.
+  bridge.robot.onWake(() => {
+    if (!inConversation(robotState.value)) void toggleConversation();
+  });
+  effect(() => {
+    bridge.robot.setConversation(inConversation(robotState.value));
+  });
   bridge.robot.onMenuAction((action) => void onMenu(action));
   await trackAuth((state) => void onAuthChanged(state));
 

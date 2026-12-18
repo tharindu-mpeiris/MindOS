@@ -4,8 +4,11 @@
   Covers the desktop app (Electron, Atomic Design), the Python modular-monolith backend (Clean
   Architecture, DDD, vertical slices), flows, data model, security, testing, delivery plan and
   decision records.
-- **[Robot design](design/)**: the approved robot. `robot-preview.png` shows the voice states;
-  `robot-desktop-corner.png` and `robot-desktop-dragged.png` show it at real size on a desktop.
+- **[Desktop system tools](architecture/15-desktop-system-tools.md)** (proposed): date/time
+  and open-app voice tools, their permission model and delivery plan.
+- **[Robot design](design/)**: the approved robot. `robot-human-preview.png` shows the voice states
+  and walk; `robot-human-desktop.png` shows it at real size on a desktop. The other images are the
+  earlier design.
 - **[MindOs.Backend](../MindOs.Backend/README.md)**: running and developing the Python backend.
 - **[MindOs.Desktop](../MindOs.Desktop/README.md)**: running and developing the desktop robot.
 

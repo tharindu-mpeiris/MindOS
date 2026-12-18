@@ -5,7 +5,15 @@
  * Carried over from the former web client. `livekit-client` is imported only when a conversation
  * starts, so it never loads for a user who doesn't talk.
  */
-import type { Participant, RemoteTrack, Room, RpcInvocationData, TextStreamReader } from 'livekit-client';
+import type {
+  Participant,
+  RemoteAudioTrack,
+  RemoteTrack,
+  RemoteTrackPublication,
+  Room,
+  RpcInvocationData,
+  TextStreamReader,
+} from 'livekit-client';
 import {
   type AuthChangedEvent,
   type CommandResult,
@@ -13,9 +21,13 @@ import {
   parseCommand,
   RPC,
 } from '../../../shared/desktop-protocol';
+import { MOUTH_CLOSED, mouthShape, type MouthShape } from './mouth-shape';
 
 /** Topic LiveKit Agents publishes transcripts on. */
 const TRANSCRIPTION_TOPIC = 'lk.transcription';
+
+/** LiveKit Agents' track for the thinking sound: heard, but not spoken, so the lips ignore it. */
+const BACKGROUND_TRACK = 'background_audio';
 
 /** How long to wait for the agent to join before giving up. */
 const AGENT_JOIN_TIMEOUT_MS = 15_000;
@@ -42,6 +54,16 @@ export interface LiveSession {
   close(): Promise<void>;
   /** Tell the agent something changed (the user signed in or out). */
   notify(event: AuthChangedEvent): Promise<void>;
+  /** The shape of the agent's mouth for the sound playing right now. */
+  mouth(): MouthShape;
+}
+
+/** Listens in on the agent's voice, for the lips. */
+interface VoiceAnalyser {
+  readonly track: RemoteTrack;
+  readonly analyser: AnalyserNode;
+  readonly spectrum: Uint8Array<ArrayBuffer>;
+  cleanup(): Promise<void>;
 }
 
 /** What the desktop needs to join. */
@@ -56,15 +78,23 @@ export interface JoinGrant {
  * @throws When the room or the microphone is unavailable, or {@link AgentMissingError}.
  */
 export async function openLiveSession(grant: JoinGrant, handlers: SessionHandlers): Promise<LiveSession> {
-  const { Room, RoomEvent, Track, ParticipantEvent } = await import('livekit-client');
+  const { Room, RoomEvent, Track, ParticipantEvent, createAudioAnalyser } = await import('livekit-client');
 
   const room: Room = new Room({ adaptiveStream: false, dynacast: false });
   const players = new Set<HTMLMediaElement>();
   let closed = false;
+  let voice: VoiceAnalyser | undefined;
+
+  const stopListeningTo = (track?: RemoteTrack): void => {
+    if (!voice || (track && voice.track !== track)) return;
+    void voice.cleanup();
+    voice = undefined;
+  };
 
   const finish = (reason: string): void => {
     if (closed) return;
     closed = true;
+    stopListeningTo();
     for (const player of players) player.remove();
     players.clear();
     handlers.onClosed(reason);
@@ -109,14 +139,25 @@ export async function openLiveSession(grant: JoinGrant, handlers: SessionHandler
     if (participant.isAgent && state !== undefined) handlers.onAgentState(state);
   });
 
-  room.on(RoomEvent.TrackSubscribed, (track: RemoteTrack) => {
+  room.on(RoomEvent.TrackSubscribed, (track: RemoteTrack, publication: RemoteTrackPublication) => {
     if (track.kind !== Track.Kind.Audio) return;
     const player = track.attach();
     player.hidden = true;
     document.body.append(player);
     players.add(player);
+    if (publication.trackName === BACKGROUND_TRACK) return;
+    stopListeningTo();
+    const { analyser, cleanup } = createAudioAnalyser(track as RemoteAudioTrack, {
+      fftSize: 512,
+      smoothingTimeConstant: 0.5,
+      // Speech sits in this range; LiveKit's own defaults read nearly any sound as full volume.
+      minDecibels: -90,
+      maxDecibels: -20,
+    });
+    voice = { track, analyser, cleanup, spectrum: new Uint8Array(analyser.frequencyBinCount) };
   });
   room.on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack) => {
+    stopListeningTo(track);
     for (const player of track.detach()) {
       player.remove();
       players.delete(player);
@@ -159,6 +200,11 @@ export async function openLiveSession(grant: JoinGrant, handlers: SessionHandler
     async close() {
       await room.disconnect();
       finish('user');
+    },
+    mouth() {
+      if (!voice) return MOUTH_CLOSED;
+      voice.analyser.getByteFrequencyData(voice.spectrum);
+      return mouthShape(voice.spectrum, voice.analyser.context.sampleRate);
     },
     async notify(event) {
       const agent = [...room.remoteParticipants.values()].find((p) => p.isAgent);

@@ -21,6 +21,10 @@
       { "kind": "action", "name": "sign_out", "args": { "confirmed": true } },
       { "kind": "action", "name": "hide_robot" },
       { "kind": "action", "name": "move_robot", "args": { "corner": "top_left" } },
+      { "kind": "action", "name": "move_robot", "args": { "place": "center" } },
+      { "kind": "action", "name": "move_robot", "args": { "place": "cursor" } },
+      { "kind": "action", "name": "move_robot", "args": { "direction": "left" } },
+      { "kind": "action", "name": "move_robot", "args": { "x": 25, "y": 62.5 } },
       { "kind": "action", "name": "end", "args": { "reason": "goodbye" } }
     ],
     "results": [
@@ -46,6 +50,10 @@
       { "kind": "action" },
       { "kind": "action", "name": "delete_everything" },
       { "kind": "action", "name": "move_robot", "args": { "corner": "middle" } },
+      { "kind": "action", "name": "move_robot", "args": { "place": "the moon" } },
+      { "kind": "action", "name": "move_robot", "args": { "direction": "sideways" } },
+      { "kind": "action", "name": "move_robot", "args": { "x": 140 } },
+      { "kind": "action", "name": "move_robot", "args": { "y": "50" } },
       { "kind": "action", "name": "open_sign_in", "args": { "resume": "format_disk" } },
       { "kind": "action", "name": "sign_out", "args": { "confirmed": "yes" } },
       { "kind": "action", "name": "hide_robot", "extra": true }
