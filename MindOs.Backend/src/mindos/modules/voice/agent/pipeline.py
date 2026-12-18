@@ -90,14 +90,14 @@ class AgentTuning:
     tts_model: str = "cartesia/sonic-3.5"
     tts_voice: str = "a167e0f3-df7e-4d52-a9c3-f949145efdab"
     temperature: float = 0.7
-    llm_timeout_ms: int = 8_000
+    llm_timeout_ms: int = 12_000
     fallback_model: str = "google/gemini-2.5-flash"
     fallback_first_token_seconds: float = 8.0
     guest_max_output_tokens: int = 400
     max_output_tokens: int = 1024
     min_silence_duration: float = 0.25
     min_endpointing_delay: float = 0.3
-    max_endpointing_delay: float = 2.5
+    max_endpointing_delay: float = 1.6
     vad_activation_threshold: float = 0.5
     interrupt_min_speech_ms: int = 150
     min_interruption_words: int = 1
@@ -140,8 +140,8 @@ def language_model(binding: ModelBinding, tuning: AgentTuning, *, guest: bool) -
                 # reads as hesitation. Measured on gemini-3.1-flash-lite: 2.4-3 s to first token
                 # with it off, 2-5.5 s with the default.
                 thinking_config=_thinking_off(model),
-                # Above the slowest healthy first token we measured (5.5 s); past it, the
-                # fallback answers instead of the user waiting on an overloaded model.
+                # Gemini refuses any deadline under 10 s outright. A slow reply is cut short
+                # sooner than this by the fallback's own, shorter patience.
                 http_options=genai_types.HttpOptions(timeout=tuning.llm_timeout_ms),
             )
         case AnthropicBinding(model=model, api_key=key):
@@ -153,7 +153,10 @@ def language_model(binding: ModelBinding, tuning: AgentTuning, *, guest: bool) -
             )
         case InferenceFallback(model=model):
             return inference.LLM(
-                model=model, api_key=tuning.livekit_api_key, api_secret=tuning.livekit_api_secret
+                model=model,
+                api_key=tuning.livekit_api_key,
+                api_secret=tuning.livekit_api_secret,
+                extra_kwargs={"temperature": tuning.temperature, "max_completion_tokens": cap},
             )
         case _:
             assert_never(binding)
@@ -173,7 +176,7 @@ def with_fallback(primary: llm.LLM[Any], tuning: AgentTuning) -> llm.LLM[Any]:
     Returns:
         The wrapped model, or ``primary`` itself when it already is the fallback.
     """
-    if isinstance(primary, inference.LLM):
+    if isinstance(primary, inference.LLM) and primary.model == tuning.fallback_model:
         return primary
     fallback = inference.LLM(
         model=tuning.fallback_model,
@@ -245,7 +248,13 @@ def build_session(
         },
         turn_handling=TurnHandlingOptions(
             turn_detection=TurnDetector(
-                unlikely_threshold=_given(None), backchannel_threshold=_given(None)
+                # The full model, on LiveKit Inference: knows a finished sentence in about 0.4 s
+                # where the small local one took 0.9 s. The local one stays as its backup.
+                version="v1",
+                api_key=tuning.livekit_api_key,
+                api_secret=tuning.livekit_api_secret,
+                unlikely_threshold=_given(None),
+                backchannel_threshold=_given(None),
             ),
             endpointing=EndpointingOptions(
                 mode="dynamic",

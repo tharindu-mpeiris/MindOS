@@ -141,6 +141,32 @@ async def test_binding_matrix() -> None:
     assert isinstance(guest, GeminiBinding)
 
 
+async def test_an_inference_default_applies_until_the_user_chooses() -> None:
+    world, user = World(), uuid4()
+    world.defaults = AiDefaults(model="google/gemini-2.5-flash", gemini_api_key=GEMINI_DEFAULT)
+    chosen = InferenceFallback("google/gemini-2.5-flash", reason="default")
+    for owner in (None, user):
+        binding = (await world.resolve().handle(ResolveModelBinding(user_id=owner))).value
+        assert binding == chosen
+
+    # The settings window never offers it as a model the user's own key could be saved with.
+    view = (
+        await GetAiSettingsHandler(world.repo, world.defaults).handle(GetAiSettings(user_id=user))  # type: ignore[arg-type]
+    ).value
+    assert view.model == "" and view.uses_default
+
+    await world.save().handle(
+        SaveAiSettings(
+            user_id=user,
+            provider=AiProvider.ANTHROPIC,
+            model="claude-haiku-5-5",
+            api_key=CLAUDE_KEY,
+        )
+    )
+    binding = (await world.resolve().handle(ResolveModelBinding(user_id=user))).value
+    assert binding == AnthropicBinding("claude-haiku-5-5", CLAUDE_KEY)
+
+
 async def test_no_key_anywhere_falls_back_to_inference() -> None:
     world = World(default_gemini_key="")
     binding = (await world.resolve().handle(ResolveModelBinding(user_id=uuid4()))).value

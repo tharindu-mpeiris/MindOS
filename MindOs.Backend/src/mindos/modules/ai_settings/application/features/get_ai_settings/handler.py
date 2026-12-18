@@ -31,7 +31,9 @@ class GetAiSettingsHandler(Handler[GetAiSettings, AiSettingsView]):
             return Result.ok(
                 AiSettingsView(
                     provider=self._defaults.provider,
-                    model=self._defaults.model,
+                    # An Inference model isn't one the provider's key can be saved with, so the
+                    # user is offered the choice rather than shown an id that wouldn't work.
+                    model="" if self._defaults.on_inference else self._defaults.model,
                     has_key=KeyStatus(gemini=False, anthropic=False),
                     uses_default=True,
                 )

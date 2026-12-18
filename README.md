@@ -29,7 +29,7 @@ you drag it.
   conversation.
 - **Choose your AI.** The AI settings dialog switches between Google Gemini and Anthropic Claude,
   loads the models your key can use, and saves your key encrypted. The default is
-  `gemini-3.1-flash-lite` on the service's own key.
+  `google/gemini-2.5-flash` on LiveKit Inference.
 
 The full design is in [docs/architecture/14-desktop-robot.md](docs/architecture/14-desktop-robot.md).
 

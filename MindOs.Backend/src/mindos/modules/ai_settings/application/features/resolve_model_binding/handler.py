@@ -47,6 +47,8 @@ class ResolveModelBindingHandler(Handler[ResolveModelBinding, ModelBinding]):
         config = (
             await self._configurations.find_by_user(message.user_id) if message.user_id else None
         )
+        if config is None and self._defaults.on_inference:
+            return Result.ok(InferenceFallback(self._defaults.model, reason="default"))
         provider = config.provider if config else self._defaults.provider
         model = config.model if config else self._defaults.model
         key = self._keys.resolve(provider, config)

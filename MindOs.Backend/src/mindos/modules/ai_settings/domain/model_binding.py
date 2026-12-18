@@ -37,11 +37,11 @@ class AnthropicBinding:
 
 @dataclass(frozen=True, slots=True)
 class InferenceFallback:
-    """No usable key: route the default model through LiveKit Inference instead.
+    """Run on LiveKit Inference: by default, or because no key is usable.
 
     Attributes:
         model: LiveKit Inference model id, e.g. ``google/gemini-2.5-flash``.
-        reason: Why the fallback was taken, for the agent to mention and for metrics.
+        reason: ``default``, or why the fallback was taken.
     """
 
     model: str

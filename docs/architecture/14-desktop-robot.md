@@ -61,7 +61,7 @@ entry point of the same codebase.
   settings, and the original request resumes afterwards without restarting the conversation.
 - Per-user AI configuration for **Claude (Anthropic)** and **Gemini (Google)**, with a live model
   list, saved to the database and used from the next conversation.
-- Default model is `gemini-3.1-flash-lite` on the current `GEMINI_API_KEY`, used until a
+- Default model is `google/gemini-2.5-flash` on LiveKit Inference, used until a
   user saves something else.
 - API keys never readable by a client, never in a token, never in a log.
 - One backend language, one codebase, one set of building blocks. No duplicated logic.
@@ -926,9 +926,9 @@ dependency checks them without a database hit.
 
 Handlers use `match` with `assert_never` on these, so mypy reports any case that isn't handled.
 
-**Default resolution** for a user who has never saved anything: provider Gemini, model
-`DEFAULT_CHAT_MODEL` (`gemini-3.1-flash-lite`), key `GEMINI_API_KEY`. The default applies
-until someone saves.
+**Default resolution** for a user who has never saved anything: `DEFAULT_CHAT_MODEL`. A
+`vendor/model` id (`google/gemini-2.5-flash`) runs on LiveKit Inference; a plain Gemini id runs
+on `GEMINI_API_KEY`. The default applies until someone saves.
 
 **Use cases**
 
@@ -980,11 +980,14 @@ the participant identity is per session (`desktop-<session id>`), so it doesn't 
   Guests (no owner) get the service default with a lower output cap.
 - **Gemini tuning (measured on `gemini-3.1-flash-lite`):** thinking off (`thinking_level=minimal`
   for Gemini 3, `thinking_budget=0` before it): 2.4–3 s to first token instead of 2–5.5 s.
-  Calls time out at 8 s.
+  Calls time out at 12 s: Gemini refuses deadlines under 10 s.
 - **Fallback:** the chosen model is wrapped in LiveKit's `FallbackAdapter`. If it errors (for
   example Gemini's 503 "high demand") or hasn't started replying within 8 s, that reply comes from
-  LiveKit Inference `google/gemini-2.5-flash`, with no second try on the overloaded model. The next
+  LiveKit Inference `openai/gpt-4.1-mini`, with no second try on the overloaded model. The next
   reply tries the chosen model again.
+- **Reply time (measured 2026-12-18, eight spoken questions):** 0.4 s to know the user has
+  finished (full turn detector on LiveKit Inference, local one as its backup; never more than
+  1.6 s), 0.2 s to the model's first word, 0.15 s to the first sound.
 - Per turn: `RecordVoiceTurn`. On close and on shutdown: `EndVoiceSession(from_worker=True)`.
 - **One tool set, gated per call:** `open_ai_settings` and `sign_out` (confirmed) need sign-in;
   `open_sign_in(resume)`, `hide_robot`, `move_robot(place | direction | x, y)` and `end_conversation` are open.
@@ -1497,9 +1500,8 @@ agent to enforce access (a prompt is not a security boundary).
   Microsoft's) plus the backend callback URL registered with the provider. Until then nobody can
   sign in, and real sign-in hasn't been verified end to end.
 - **`gemini-3.1-flash-lite` capacity** — during verification it often answered 503 "high
-  demand" or took over 8 s. The fallback keeps conversations going, but the chosen model
-  isn't always the one answering. Watch `mindos_llm_fallback_total`; consider
-  `gemini-2.5-flash` as the default if it persists.
+  demand" or took over 8 s. It's no longer the default, but users can still choose it; the
+  fallback keeps those conversations going. Watch `mindos_llm_fallback_total`.
 - **Code-signing certificate** — needed before distributing the installer outside the team.
 - **App icon** — the installer currently uses Electron's default icon.
 - **Provider model naming drift** — the dropdown always comes from the live catalog. The fallback

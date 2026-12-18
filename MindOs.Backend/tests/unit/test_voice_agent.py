@@ -210,6 +210,14 @@ def test_chosen_models_get_a_fallback_and_the_fallback_does_not() -> None:
         InferenceFallback("google/gemini-2.5-flash", "no_key"), TUNING, guest=True
     )
     assert with_fallback(fallback, TUNING) is fallback
+    # An Inference default is a chosen model like any other: another one backs it up.
+    other = language_model(InferenceFallback("openai/gpt-4.1-mini", "default"), TUNING, guest=True)
+    assert type(with_fallback(other, TUNING)).__name__ == "FallbackAdapter"
+
+
+def test_gemini_gets_a_deadline_it_accepts() -> None:
+    # Gemini answers 400 to any deadline under 10 s, which silently sent every reply to the backup.
+    assert TUNING.llm_timeout_ms >= 10_000
 
 
 # ── Session owner (model resolution reads the database, not the token) ─────

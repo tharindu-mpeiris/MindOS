@@ -50,9 +50,12 @@ class AppSettings(BaseSettings):
     secrets_master_key_id: str = "k1"
 
     # ── AI ───────────────────────────────────────────────────────────────────
-    default_chat_model: str = "gemini-3.1-flash-lite"
+    # "vendor/model" runs on LiveKit Inference: first word in 0.2 s, against 0.8 s for
+    # gemini-3.1-flash-lite on its own API (measured 2026-12-18).
+    default_chat_model: str = "google/gemini-2.5-flash"
     gemini_api_key: SecretStr = SecretStr("")
-    inference_fallback_model: str = "google/gemini-2.5-flash"
+    # Another vendor, so one vendor's outage never takes both.
+    inference_fallback_model: str = "openai/gpt-4.1-mini"
     model_catalog_minutes: int = 10
 
     # ── Voice ────────────────────────────────────────────────────────────────

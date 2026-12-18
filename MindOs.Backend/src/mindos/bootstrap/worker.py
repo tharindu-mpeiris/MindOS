@@ -129,7 +129,7 @@ async def entrypoint(ctx: JobContext) -> None:
     owner = await services.mediator.send(GetSessionOwner(session_id=UUID(meta.voice_session_id)))
     user_id = owner.value.user_id if owner.is_ok else None
     binding = await services.mediator.send(ResolveModelBinding(user_id=user_id))
-    if isinstance(binding.value, InferenceFallback):
+    if isinstance(binding.value, InferenceFallback) and binding.value.reason != "default":
         _log.warning(
             "no usable model key; using LiveKit Inference", extra={"reason": binding.value.reason}
         )
