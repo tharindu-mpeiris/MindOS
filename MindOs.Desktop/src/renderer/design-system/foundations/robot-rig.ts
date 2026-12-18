@@ -57,6 +57,26 @@ export interface Pose {
   readonly worry: number;
   /** -1 is a frown, 1 a smile. */
   readonly smile: number;
+  /** How far the mouth opens without the voice (a yawn, a laugh). */
+  readonly jaw: number;
+  /** 0 is eyes open, 1 closed. */
+  readonly lids: number;
+  /** How far the head bows. */
+  readonly nod: number;
+  /** A leg's own joints, used as far as it's loose: 0 stands on the ground, 1 moves freely. */
+  readonly leftLoose: number;
+  readonly leftHip: number;
+  readonly leftKnee: number;
+  readonly rightLoose: number;
+  readonly rightHip: number;
+  readonly rightKnee: number;
+  /** The whole body: off the ground, sideways, head over heels (degrees), and its scale. */
+  readonly lift: number;
+  readonly shift: number;
+  readonly turnover: number;
+  readonly size: number;
+  /** Turning on the spot: 1 faces the user, 0 is edge-on, -1 has gone half way round. */
+  readonly face: number;
 }
 
 export const THIGH = 15;
@@ -64,7 +84,8 @@ export const SHIN = 14;
 const HIP_Y = 110;
 const ANKLE_Y = HIP_Y + THIGH + SHIN - 0.05;
 
-const REST: Pose = {
+/** Standing at ease. */
+export const REST: Pose = {
   leftShoulder: 14,
   leftElbow: -8,
   rightShoulder: -14,
@@ -83,6 +104,20 @@ const REST: Pose = {
   rightBrow: 0,
   worry: 0,
   smile: 1,
+  jaw: 0,
+  lids: 0,
+  nod: 0,
+  leftLoose: 0,
+  leftHip: 0,
+  leftKnee: 0,
+  rightLoose: 0,
+  rightHip: 0,
+  rightKnee: 0,
+  lift: 0,
+  shift: 0,
+  turnover: 0,
+  size: 1,
+  face: 1,
 };
 
 const PROBLEM: Partial<Pose> = {
@@ -179,10 +214,11 @@ export function talkingPose(gesture: number, seconds: number, energy: number): P
  * @param from - The current pose.
  * @param to - The pose to reach.
  * @param elapsed - Seconds since the last step.
+ * @param rate - How quickly; lively movements need more than talking does.
  * @returns The pose in between, and whether it has arrived.
  */
-export function approach(from: Pose, to: Pose, elapsed: number): { pose: Pose; settled: boolean } {
-  const share = 1 - Math.exp(-elapsed * 8);
+export function approach(from: Pose, to: Pose, elapsed: number, rate = 8): { pose: Pose; settled: boolean } {
+  const share = 1 - Math.exp(-elapsed * rate);
   let settled = true;
   const next: Record<string, number> = {};
   for (const key of Object.keys(to) as (keyof Pose)[]) {
@@ -211,6 +247,48 @@ export function plantedLeg(hipX: number, footX: number, dip: number, outward: -1
   const knee = 180 - degrees(Math.acos(clampUnit((THIGH ** 2 + SHIN ** 2 - reach ** 2) / (2 * THIGH * SHIN))));
   // A thigh turned clockwise points left on screen, so a left-bending knee opens positively.
   return { upper: straight - outward * hip, lower: outward * knee };
+}
+
+/**
+ * A leg between standing on the ground and moving freely.
+ *
+ * @param planted - Its joints when the foot stays on the ground.
+ * @param free - Its joints when it doesn't.
+ * @param loose - How free it is, 0 to 1.
+ * @returns The leg's joints.
+ */
+export function looseLeg(planted: Joints, free: Joints, loose: number): Joints {
+  return {
+    upper: planted.upper + (free.upper - planted.upper) * loose,
+    lower: planted.lower + (free.lower - planted.lower) * loose,
+  };
+}
+
+/** How wide the body still looks from the side. */
+const EDGE_ON = 0.45;
+const GROUND_Y = 151;
+/** The body's middle, which it turns over around. */
+const MIDDLE_Y = 75;
+/** From the middle to the side of the body, which it rests on when it lies down. */
+const HALF_WIDTH = 36;
+
+/**
+ * Places the whole body: standing, in the air, turned round or lying down. However far it has
+ * turned over, it rests on the ground rather than floating or sinking.
+ *
+ * @param pose - The pose.
+ * @returns An SVG transform.
+ */
+export function bodyTransform({ lift, shift, turnover, size, face }: Pose): string {
+  const standing = GROUND_Y - MIDDLE_Y;
+  const angle = radians(turnover);
+  const drop = standing - Math.abs(Math.cos(angle)) * standing - Math.abs(Math.sin(angle)) * HALF_WIDTH;
+  // Edge-on it would vanish; a body has depth.
+  const width = Math.max(Math.abs(face), EDGE_ON) * (face < 0 ? -1 : 1);
+  return (
+    `translate(${70 + shift} ${GROUND_Y - lift + drop * size}) scale(${size * width} ${size}) ` +
+    `translate(-70 ${-GROUND_Y}) rotate(${turnover} 70 ${MIDDLE_Y})`
+  );
 }
 
 /** One moment of walking, seen from the side and facing right. */

@@ -1,18 +1,24 @@
 /**
  * `<mos-robot>`: the approved human-like MindOS robot. One look per voice state, a mouth that
- * follows the voice, hands and legs that move while it talks, and a walk.
+ * follows the voice, hands and legs that move while it talks, a walk,
+ * and activities it acts out.
  *
  * Drawn as SVG rather than shipped as an image, so it re-tints per state and stays crisp at any
  * display scale. Frames are drawn only while something moves: an idle robot costs a blink.
  */
 import { css, html, type PropertyValues, svg, type SVGTemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import type { Activity } from '../../../shared/desktop-protocol';
 import { baseStyles, MosElement } from '../foundations/mos-element';
+import { type Act, actPose, ACTS, type Prop } from '../foundations/robot-acts';
+import { around, held, inFront } from '../foundations/robot-props';
 import {
   approach,
+  bodyTransform,
   cadence,
   GESTURE_COUNT,
   type Joints,
+  looseLeg,
   lookPose,
   type Mouth,
   plantedLeg,
@@ -45,6 +51,14 @@ const LIPS_PART = 0.08;
 const CLOSED: Mouth = { open: 0, wide: 0.5 };
 /** Reduced motion: an open mouth still shows that it's talking, without moving. */
 const STILL_TALKING: Mouth = { open: 0.5, wide: 0.6 };
+/** Dancing and jumping are quicker than anything the body does while it talks. */
+const ACT_RATE = 20;
+/** A singer breathes between lines; a longer silence is the end of the song. */
+const SONG_PAUSE_SECONDS = 4;
+/** With reduced motion an act is one still pose: this moment of it. */
+const STILL_ACT_SECONDS = 2.5;
+const NO_PROPS: readonly Prop[] = [];
+
 /** Looks whose pose doesn't change, so nothing needs drawing once it's reached. */
 const STILL_LOOKS: ReadonlySet<RobotLook> = new Set(['idle', 'offline', 'error']);
 
@@ -54,12 +68,14 @@ const STILL_LOOKS: ReadonlySet<RobotLook> = new Set(['idle', 'offline', 'error']
  *
  * @property look - Which state to show.
  * @property gait - Set while it walks; `null` when it stands.
+ * @property activity - What to act out. A new object starts it, even for the same activity; `null` stops.
  * @property mouthSource - Called for every frame: the shape of the mouth for the voice playing now.
  */
 @customElement('mos-robot')
 export class MosRobot extends MosElement {
   @property({ reflect: true }) look: RobotLook = 'idle';
   @property({ attribute: false }) gait: RobotGait | null = null;
+  @property({ attribute: false }) activity: { readonly name: Activity } | null = null;
   @property({ attribute: false }) mouthSource: (() => Mouth) | null = null;
 
   @state() private pose: Pose = lookPose('idle');
@@ -74,6 +90,10 @@ export class MosRobot extends MosElement {
   private gesture = 0;
   private gestureEnds = 0;
   private greeted = false;
+  private act: Act | null = null;
+  private actSeconds = 0;
+  private quietSeconds = 0;
+  private stillTimer: number | undefined;
 
   static override styles = [
     baseStyles,
@@ -176,6 +196,22 @@ export class MosRobot extends MosElement {
       .tongue {
         fill: var(--mos-robot-tongue);
       }
+      .wood {
+        fill: var(--mos-robot-wood);
+      }
+      .wood-dark {
+        stroke: var(--mos-robot-wood-dark);
+      }
+      .tear {
+        fill: var(--mos-robot-water);
+      }
+      .deep {
+        fill: var(--mos-robot-water);
+        opacity: 0.55;
+      }
+      .sea {
+        stroke: var(--mos-robot-water);
+      }
       .eye {
         transform-box: fill-box;
         transform-origin: center;
@@ -226,6 +262,7 @@ export class MosRobot extends MosElement {
     super.disconnectedCallback();
     if (this.frame !== undefined) cancelAnimationFrame(this.frame);
     this.frame = undefined;
+    window.clearTimeout(this.stillTimer);
   }
 
   protected override willUpdate(changed: PropertyValues<this>): void {
@@ -233,13 +270,40 @@ export class MosRobot extends MosElement {
       if (this.look === 'connecting') this.greeted = false;
       this.gestureEnds = 0;
     }
-    if (changed.has('look') || changed.has('gait')) this.wake();
+    if (changed.has('activity')) this.startAct();
+    // Walking off ends an act, and a voice wakes a sleeper.
+    const called = changed.has('look') && (this.look === 'hearing' || this.look === 'connecting');
+    if (this.gait || (called && this.act?.restful)) this.act = null;
+    if (changed.has('look') || changed.has('gait') || changed.has('activity')) this.wake();
   }
 
   // ── Motion ───────────────────────────────────────────────────────────────
 
+  private startAct(): void {
+    this.act = this.activity && ACTS[this.activity.name];
+    this.actSeconds = 0;
+    this.quietSeconds = 0;
+  }
+
+  /** Move the act on, and end it when its time (or its song) is over. */
+  private playAct(act: Act, elapsed: number): void {
+    this.actSeconds += elapsed;
+    this.quietSeconds = this.look === 'speaking' ? 0 : this.quietSeconds + elapsed;
+    if (this.actSeconds >= act.seconds || (act.sung && this.quietSeconds > SONG_PAUSE_SECONDS)) this.act = null;
+  }
+
   private wake(): void {
     if (this.reducedMotion.matches) {
+      window.clearTimeout(this.stillTimer);
+      if (this.act) {
+        this.pose = actPose(this.act, STILL_ACT_SECONDS);
+        this.mouth = CLOSED;
+        this.stillTimer = window.setTimeout(() => {
+          this.act = null;
+          this.wake();
+        }, this.act.seconds * 1000);
+        return;
+      }
       this.pose = this.look === 'speaking' ? talkingPose(0, 0, 0) : lookPose(this.look);
       this.mouth = this.look === 'speaking' ? STILL_TALKING : CLOSED;
       return;
@@ -251,7 +315,7 @@ export class MosRobot extends MosElement {
 
   private readonly tick = (now: number): void => {
     this.frame = requestAnimationFrame(this.tick);
-    if (!this.gait && now - this.lastFrame < STANDING_FRAME_MS) return;
+    if (!this.gait && !this.act && now - this.lastFrame < STANDING_FRAME_MS) return;
     const elapsed = Math.min(Math.max(now - this.lastFrame, 0) / 1000, MAX_STEP_SECONDS);
     this.lastFrame = now;
     this.seconds += elapsed;
@@ -260,17 +324,25 @@ export class MosRobot extends MosElement {
     this.mouth = still ? CLOSED : (this.mouthSource?.() ?? CLOSED);
     // The body follows the voice more slowly than the lips do.
     this.energy += (this.mouth.open - this.energy) * Math.min(1, elapsed * 5);
-    const { pose, settled } = approach(this.pose, this.target(), elapsed);
+    if (this.act) this.playAct(this.act, elapsed);
+    const { pose, settled } = approach(this.pose, this.target(), elapsed, this.act ? ACT_RATE : undefined);
     this.pose = pose;
-    if (this.gait) this.phase += cadence(this.gait.speed) * elapsed;
+    const gait = this.stride();
+    if (gait) this.phase += cadence(gait.speed) * elapsed;
 
-    if (still && settled && !this.gait) {
+    if (still && settled && !gait && !this.act) {
       cancelAnimationFrame(this.frame);
       this.frame = undefined;
     }
   };
 
+  /** Walking across the screen, or running on the spot. */
+  private stride(): RobotGait | null {
+    return this.gait ?? (this.act?.running ? { facing: 'right', speed: this.act.running } : null);
+  }
+
   private target(): Pose {
+    if (this.act) return actPose(this.act, this.actSeconds);
     if (this.look !== 'speaking') return lookPose(this.look, this.seconds);
     if (this.seconds >= this.gestureEnds) {
       // The first words of a conversation come with a wave; after that, never the same twice.
@@ -285,25 +357,41 @@ export class MosRobot extends MosElement {
   // ── Drawing ──────────────────────────────────────────────────────────────
 
   override render() {
+    const gait = this.stride();
+    const { lift, turnover } = this.pose;
+    // Wider under a body lying down, smaller under one in the air.
+    const shadow = (27 + 24 * Math.abs(Math.sin((turnover * Math.PI) / 180))) * (1 - lift / 70);
     return html`<svg viewBox="0 0 140 160" width="140" height="160" aria-hidden="true">
-      <ellipse class="shadow" cx="70" cy="151" rx="27" ry="4"></ellipse>
-      <g class="body">${this.gait ? this.walking(this.gait) : this.standing()}</g>
+      <ellipse class="shadow" cx="70" cy="151" rx=${shadow} ry="4"></ellipse>
+      <g class="body">${gait ? this.walking(gait) : this.standing()}</g>
+      ${around(this.act?.props ?? NO_PROPS, this.actSeconds)}
     </svg>`;
   }
 
   private standing(): SVGTemplateResult {
     const { pose } = this;
-    const left = plantedLeg(62 + pose.sway, 62, pose.dip, -1);
-    const right = plantedLeg(78 + pose.sway, 78, pose.dip, 1);
+    const props = this.act?.props ?? NO_PROPS;
+    const left = looseLeg(
+      plantedLeg(62 + pose.sway, 62, pose.dip, -1),
+      { upper: pose.leftHip, lower: pose.leftKnee },
+      pose.leftLoose,
+    );
+    const right = looseLeg(
+      plantedLeg(78 + pose.sway, 78, pose.dip, 1),
+      { upper: pose.rightHip, lower: pose.rightKnee },
+      pose.rightLoose,
+    );
+    const rightArm = { upper: pose.rightShoulder, lower: pose.rightElbow };
     return svg`
-      <g transform="translate(${pose.sway} ${pose.dip})">
+      <g transform=${bodyTransform(pose)}><g transform="translate(${pose.sway} ${pose.dip})">
         ${leg(62, left, frontShoe(pose.leftHeel - left.upper - left.lower))}
         ${leg(78, right, frontShoe(pose.rightHeel - right.upper - right.lower))}
         ${frontTorso}
         ${this.head(pose.turn, pose.tilt, false)}
+        ${inFront(props)}
         ${arm(54, 82, { upper: pose.leftShoulder, lower: pose.leftElbow }, pose.leftHand > 0.5)}
-        ${arm(86, 82, { upper: pose.rightShoulder, lower: pose.rightElbow }, pose.rightHand > 0.5)}
-      </g>`;
+        ${arm(86, 82, rightArm, pose.rightHand > 0.5, false, held(props, -rightArm.upper - rightArm.lower))}
+      </g></g>`;
   }
 
   private walking(gait: RobotGait): SVGTemplateResult {
@@ -325,18 +413,19 @@ export class MosRobot extends MosElement {
   private head(turn: number, tilt: number, side: boolean): SVGTemplateResult {
     const { pose } = this;
     const shift = turn * 7;
-    return svg`<g transform="rotate(${tilt} 70 70)">
+    const open = Math.max(this.mouth.open, pose.jaw);
+    return svg`<g transform="translate(0 ${pose.nod}) rotate(${tilt} 70 70)">
       ${side ? null : svg`${ear(40)}${ear(100)}`}
       <path class="skin ink" stroke-width="2" d="M40 40Q40 15 70 15Q100 15 100 40V48Q99 71 70 71Q41 71 40 48Z"></path>
       <path class="chin" stroke-width="1.4" d="M47 62Q55 70 70 70Q85 70 93 62"></path>
       <ellipse class="blush" cx=${50 + shift} cy="56" rx="4" ry="2.5"></ellipse>
       <ellipse class="blush" cx=${90 + shift * 0.6} cy="56" rx="4" ry="2.5"></ellipse>
-      ${eye(58 + shift, pose.eyeX + turn * 1.4, pose.eyeY)}
-      ${eye(82 + shift, pose.eyeX + turn * 1.4, pose.eyeY)}
+      ${eye(58 + shift, pose.eyeX + turn * 1.4, pose.eyeY, pose.lids, pose.smile)}
+      ${eye(82 + shift, pose.eyeX + turn * 1.4, pose.eyeY, pose.lids, pose.smile)}
       <g transform="translate(${shift} 0)">
         ${brow(58, pose.leftBrow, -pose.worry)}
         ${brow(82, pose.rightBrow, pose.worry)}
-        ${mouth(this.mouth, pose.smile)}
+        ${mouth({ ...this.mouth, open }, pose.smile)}
       </g>
       <path
         class="hair ink"
@@ -401,8 +490,16 @@ function limb(
   </g>`;
 }
 
-function arm(x: number, y: number, joints: Joints, open: boolean, far = false): SVGTemplateResult {
-  return limb(x, y, joints, [UPPER_ARM, FOREARM], 8, far ? 'sleeve far' : 'sleeve', open ? openHand : fist);
+function arm(
+  x: number,
+  y: number,
+  joints: Joints,
+  open: boolean,
+  far = false,
+  holding: SVGTemplateResult[] = [],
+): SVGTemplateResult {
+  const hand = svg`${holding}${open ? openHand : fist}`;
+  return limb(x, y, joints, [UPPER_ARM, FOREARM], 8, far ? 'sleeve far' : 'sleeve', hand);
 }
 
 function leg(x: number, joints: Joints, shoe: SVGTemplateResult, far = false): SVGTemplateResult {
@@ -430,7 +527,12 @@ function ear(x: number): SVGTemplateResult {
   </g>`;
 }
 
-function eye(x: number, lookX: number, lookY: number): SVGTemplateResult {
+/** An eye. Closed, it curves down in sleep and up in a laugh. */
+function eye(x: number, lookX: number, lookY: number, lids: number, smile: number): SVGTemplateResult {
+  if (lids > 0.5) {
+    const curve = smile >= 1 ? -6 : 5;
+    return svg`<path class="ink" stroke-width="2.2" d="M${x - 5.5} 46.5Q${x} ${46.5 + curve} ${x + 5.5} 46.5"></path>`;
+  }
   return svg`<g transform="translate(${x} 45)"><g class="eye">
     <ellipse class="white ink" stroke-width="1.4" rx="6" ry="7.4"></ellipse>
     <ellipse class="iris" cx=${lookX} cy=${lookY + 0.6} rx="4.1" ry="5.2"></ellipse>

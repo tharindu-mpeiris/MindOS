@@ -18,7 +18,7 @@ import { PendingIntent } from '../features/access/pending-intent';
 import { authState, trackAuth } from '../features/auth/auth.store';
 import { attachDrag } from '../features/robot/drag-controller';
 import { inConversation } from '../features/robot/robot-machine';
-import { bubble, dispatch, hush, robotState, robotWalk, say } from '../features/robot/robot.store';
+import { bubble, dispatch, hush, robotActivity, robotState, robotWalk, say } from '../features/robot/robot.store';
 import { createDesktopTools } from '../features/voice/desktop-tools';
 import { VoiceController } from '../features/voice/voice-controller';
 
@@ -52,6 +52,9 @@ export async function mountRobotPage(root: HTMLElement): Promise<void> {
 
   const perform = createDesktopTools({
     endConversation: () => voice.stop().then(() => { dispatch({ type: 'ended' }); }),
+    act: (activity) => {
+      robotActivity.value = activity && { name: activity };
+    },
     hint: (text) => {
       say(text);
       lingerThenHush();
@@ -184,7 +187,12 @@ export async function mountRobotPage(root: HTMLElement): Promise<void> {
         bridge.robot.openMenu();
       }}
     >
-      <mos-robot .look=${robotState.value} .gait=${robotWalk.value} .mouthSource=${mouthSource}></mos-robot>
+      <mos-robot
+        .look=${robotState.value}
+        .gait=${robotWalk.value}
+        .activity=${robotActivity.value}
+        .mouthSource=${mouthSource}
+      ></mos-robot>
     </div>
   </mos-robot-overlay>`;
 

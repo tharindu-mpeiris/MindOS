@@ -20,7 +20,13 @@ RPC_COMMAND: Final = "mindos.command"
 RPC_EVENT: Final = "mindos.event"
 
 type ActionName = Literal[
-    "open_sign_in", "hide_robot", "move_robot", "end", "open_ai_settings", "sign_out"
+    "open_sign_in",
+    "hide_robot",
+    "move_robot",
+    "do_activity",
+    "end",
+    "open_ai_settings",
+    "sign_out",
 ]
 type Corner = Literal["top_left", "top_right", "bottom_left", "bottom_right"]
 #: Where the robot can walk by name; ``cursor`` is beside the mouse pointer.
@@ -39,6 +45,35 @@ type Place = Literal[
 type Direction = Literal["left", "right", "up", "down"]
 #: A position as a percentage of the screen's width or height.
 type Percent = Annotated[float, Field(ge=0, le=100)]
+#: What the robot can act out with its body; ``stop`` ends whatever it's doing.
+type Activity = Literal[
+    "dance",
+    "sing",
+    "jump",
+    "roll",
+    "sleep",
+    "wave",
+    "bow",
+    "clap",
+    "cheer",
+    "laugh",
+    "cry",
+    "exercise",
+    "stretch",
+    "spin",
+    "sit",
+    "run",
+    "swim",
+    "box",
+    "yoga",
+    "meditate",
+    "eat",
+    "drink",
+    "read",
+    "work",
+    "play_guitar",
+    "stop",
+]
 type Access = Literal["open", "signedIn"]
 
 
@@ -58,6 +93,7 @@ ACTIONS: Final[dict[str, ActionPolicy]] = {
     "open_sign_in": ActionPolicy(access="open"),
     "hide_robot": ActionPolicy(access="open"),
     "move_robot": ActionPolicy(access="open"),
+    "do_activity": ActionPolicy(access="open"),
     "end": ActionPolicy(access="open"),
     "open_ai_settings": ActionPolicy(access="signedIn", reason="change AI settings"),
     "sign_out": ActionPolicy(access="signedIn", reason="sign out"),
@@ -84,6 +120,7 @@ class ActionArgs(BaseModel):
     direction: Direction | None = None
     x: Percent | None = None
     y: Percent | None = None
+    activity: Activity | None = None
     confirmed: bool | None = None
     reason: str | None = Field(default=None, max_length=64)
 

@@ -515,6 +515,17 @@ With `prefers-reduced-motion` each state is a still pose.
 - The agent is answered as the robot sets off. Dragging, hiding or a display change stops the
   walk; a new command replaces it. With reduced motion the robot goes there directly.
 
+**Acting things out** (`design-system/foundations/robot-acts.ts`)
+
+- `do_activity` acts out one of the contract's `activities` (dance, sing, jump, roll, sleep, eat,
+  play the guitar...); `stop` ends it. The agent picks the closest one for anything not listed.
+- An act is a pose for every moment plus its props (`robot-props.ts`). `mos-robot` plays it over the
+  conversation's own look, then returns to that look by itself. The lips still follow the voice.
+- The robot shrinks a little to jump, roll or lie down, so it stays inside its own surface.
+- Walking or another activity replaces an act. The user's voice ends sleeping and meditating, and a
+  song ends when the voice does. The agent makes up its own songs and never sings real lyrics.
+- With reduced motion an act is one still pose.
+
 ### 6.7 Sign-in and model configuration dialogs
 
 - **Native-feeling Windows dialogs**: Segoe UI Variable, a Mica-like surface, 8 px corner radius,
@@ -992,7 +1003,8 @@ the participant identity is per session (`desktop-<session id>`), so it doesn't 
   1.6 s), 0.2 s to the model's first word, 0.15 s to the first sound.
 - Per turn: `RecordVoiceTurn`. On close and on shutdown: `EndVoiceSession(from_worker=True)`.
 - **One tool set, gated per call:** `open_ai_settings` and `sign_out` (confirmed) need sign-in;
-  `open_sign_in(resume)`, `hide_robot`, `move_robot(place | direction | x, y)` and `end_conversation` are open.
+  `open_sign_in(resume)`, `hide_robot`, `move_robot(place | direction | x, y)`,
+  `do_activity(activity)` and `end_conversation` are open.
   For a guest the desktop's gate answers `sign_in_required` with the reason, and the agent asks
   the sign-in question. An `auth_changed` event from the desktop switches the conversation to
   signed-in and the agent acknowledges it without asking the user to repeat themselves.

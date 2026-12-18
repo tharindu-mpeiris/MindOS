@@ -2,6 +2,7 @@
  * The robot's reactive state: where it is in its state machine, and what its bubble says.
  */
 import { signal } from '@preact/signals-core';
+import type { Activity } from '../../../shared/desktop-protocol';
 import type { RobotWalk } from '../../../shared/ipc-contract';
 import { type RobotEvent, type RobotState, transition } from './robot-machine';
 
@@ -24,6 +25,9 @@ export const robotState = signal<RobotState>('idle');
 
 /** How the robot is walking, or `null` while it stands. */
 export const robotWalk = signal<RobotWalk | null>(null);
+
+/** What the robot was last asked to act out. A new object each time, so asking twice does it twice. */
+export const robotActivity = signal<{ readonly name: Activity } | null>(null);
 
 /** The bubble's content. */
 export const bubble = signal<Bubble | null>(null);

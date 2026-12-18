@@ -22,6 +22,7 @@ export const ACTION_NAMES = [
   'open_sign_in',
   'hide_robot',
   'move_robot',
+  'do_activity',
   'end',
   'open_ai_settings',
   'sign_out',
@@ -46,6 +47,7 @@ export const ACTIONS = {
   open_sign_in: { access: 'open' },
   hide_robot: { access: 'open' },
   move_robot: { access: 'open' },
+  do_activity: { access: 'open' },
   end: { access: 'open' },
   open_ai_settings: { access: 'signedIn', reason: 'change AI settings' },
   sign_out: { access: 'signedIn', reason: 'sign out' },
@@ -65,6 +67,16 @@ export type Place = (typeof PLACES)[number];
 export const DIRECTIONS = ['left', 'right', 'up', 'down'] as const;
 /** One direction. */
 export type Direction = (typeof DIRECTIONS)[number];
+
+/** Everything the robot can act out with its body. */
+export const ACTIVITIES = [
+  'dance', 'sing', 'jump', 'roll', 'sleep', 'wave', 'bow', 'clap',
+  'cheer', 'laugh', 'cry', 'exercise', 'stretch', 'spin', 'sit', 'run',
+  'swim', 'box', 'yoga', 'meditate', 'eat', 'drink', 'read', 'work',
+  'play_guitar',
+] as const;
+/** One activity. */
+export type Activity = (typeof ACTIVITIES)[number];
 
 /** Where to walk: a named place, a short way in a direction, or a point in percent of the screen. */
 export interface MoveTarget {
@@ -86,6 +98,8 @@ const actionArgs = z.strictObject({
   direction: z.optional(z.enum(DIRECTIONS)),
   x: z.optional(percent),
   y: z.optional(percent),
+  // `stop` ends whatever it's doing.
+  activity: z.optional(z.enum([...ACTIVITIES, 'stop'])),
   confirmed: z.optional(z.boolean()),
   reason: z.optional(z.string().check(z.maxLength(64))),
 });

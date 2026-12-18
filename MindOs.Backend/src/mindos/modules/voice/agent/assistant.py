@@ -19,6 +19,7 @@ from mindos.modules.voice.agent.protocol import (
     ACTIONS,
     ActionCommand,
     ActionName,
+    Activity,
     CommandResult,
     Direction,
     Place,
@@ -28,6 +29,13 @@ from mindos.modules.voice.domain import SessionMode
 
 # Spoken only when a step is genuinely slow; varied, never the same line twice in a row.
 _FILLERS = ("One sec.", "Okay, on it.", "Just a moment.", "Hang on.")
+
+# The body sways and the lips follow the voice; the words have to come from the model.
+_SING = (
+    "Now sing: go straight into a short, cheerful song you make up yourself, four rhyming lines "
+    "with a few la-la-las. If they asked for a real song, make up your own on the same theme; "
+    "never use its actual lyrics."
+)
 
 
 def tool_answer(name: ActionName, result: CommandResult) -> str:
@@ -154,6 +162,23 @@ class MindOSAssistant(Agent):
             "move_robot", place=place, direction=direction, x=_on_screen(x), y=_on_screen(y)
         )
         return await self._run(context, "move_robot", command)
+
+    @function_tool
+    async def do_activity(
+        self,
+        context: RunContext[None],
+        activity: Annotated[
+            Activity, Field(description="What to act out. 'stop' ends what you're doing.")
+        ],
+    ) -> str:
+        """Act something out with your body: dance, jump, sleep, eat and so on.
+
+        Call it every time they ask, even for something you just did. If what they want isn't
+        listed, pick the closest match. The answer comes as you begin, not when you finish.
+        """
+        command = action("do_activity", activity=activity)
+        answer = await self._run(context, "do_activity", command)
+        return f"{answer} {_SING}" if activity == "sing" else answer
 
     @function_tool
     async def end_conversation(self, context: RunContext[None]) -> str:

@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, cast, get_args
 from uuid import uuid4
 
 import pytest
@@ -25,6 +25,7 @@ from mindos.modules.voice.agent.protocol import (
     RESULTS,
     RPC_COMMAND,
     RPC_EVENT,
+    Activity,
     CommandResult,
     action,
 )
@@ -50,6 +51,7 @@ def test_rpc_methods_and_action_catalogue_match_the_contract() -> None:
     assert CONTRACT["rpc"] == {"command": RPC_COMMAND, "event": RPC_EVENT}
     catalogue = {name: policy.model_dump(exclude_none=True) for name, policy in ACTIONS.items()}
     assert catalogue == CONTRACT["actions"]
+    assert [*get_args(Activity.__value__)] == [*CONTRACT["activities"], "stop"]
 
 
 @pytest.mark.parametrize("command", CONTRACT["valid"]["commands"])
@@ -136,6 +138,19 @@ async def test_move_robot_asks_when_it_has_nowhere_to_go() -> None:
     agent = MindOSAssistant(desktop=cast(Any, desktop), meta=_meta(), filler_delay=1)
     assert (await agent.move_robot(cast(Any, _Context()))).startswith("NEEDS A PLACE")
     assert desktop.sent == []
+
+
+async def test_do_activity_acts_it_out_and_only_singing_asks_for_a_song() -> None:
+    desktop = _Desktop()
+    agent = MindOSAssistant(desktop=cast(Any, desktop), meta=_meta(), filler_delay=1)
+    dance = await agent.do_activity(cast(Any, _Context()), activity="dance")
+    song = await agent.do_activity(cast(Any, _Context()), activity="sing")
+    assert [command["args"] for command in desktop.sent] == [
+        {"activity": "dance"},
+        {"activity": "sing"},
+    ]
+    assert "Now sing" not in dance
+    assert song.startswith(dance) and "make up yourself" in song
 
 
 # ── Sign-in answers ─────────────────────────────────────────────────────────
