@@ -499,6 +499,8 @@ With `prefers-reduced-motion` each state is a still pose.
 - "Hi MindOS", "Hey Minds", or just "Hi" or "Hello" on its own starts a conversation, with no click.
 - Windows' own offline speech recogniser listens in a helper process. Nothing it hears leaves the
   computer; audio is sent only once a conversation has started.
+- It reports even the matches it's unsure of, and the helper's own thresholds decide (0.4 for a
+  name, 0.6 for a bare "hi"). On its own it dropped about half the calls made with an accent.
 - It stops, and releases the microphone, during a conversation, while the robot is hidden and
   while the screen is locked. The robot's menu turns it off ("Answer to “Hi MindOS”").
 - It needs Windows' English (US) speech recogniser. Without it, or without a microphone, the robot
@@ -1077,7 +1079,8 @@ sequenceDiagram
     VW-->>User: "Hi! What can I do for you?"
 ```
 
-The robot never starts the microphone by itself. It listens only after a click or the shortcut.
+The robot never starts the microphone by itself. It listens only after a click or when it's
+called by name.
 On the very first launch, a bubble says *"Hi, I'm MindOS. Click me to talk."*
 
 ### 8.2 Sign-in on demand: "open AI settings" as a guest

@@ -21,6 +21,10 @@ const RETRY_MS = 30_000;
  * everyday sentences and so keeps "Hi John" from waking the robot. A bare "hi" needs more
  * certainty than its name does. It ends by itself if the app is gone.
  *
+ * Left alone, the recogniser silently drops matches it's unsure of, which with a South Asian
+ * accent was about half the calls. So it reports them all and the thresholds here decide: in
+ * recordings, calls scored 0.4 and up, and everyday speech and noise stayed below.
+ *
  * No double quotes in here: the script travels as one command-line argument.
  */
 function script(parentPid: number): string {
@@ -32,11 +36,14 @@ $calls = New-Object System.Speech.Recognition.Choices
 foreach ($name in 'mind O S', 'mindos', 'mind oss', 'minds') {
   foreach ($hi in 'hi', 'hey', 'hello', 'ok') { $calls.Add($hi + ' ' + $name) }
 }
+# How 'Hi Minds' is often heard. Not with 'ok': 'okay, mind it' is everyday speech.
+foreach ($hi in 'hi', 'hey', 'hello') { $calls.Add($hi + ' mind') }
 $calls.Add('mind O S'); $calls.Add('mindos'); $calls.Add('hi'); $calls.Add('hello')
 $wake = New-Object System.Speech.Recognition.Grammar ($calls.ToGrammarBuilder())
 $wake.Name = 'wake'
 $engine.LoadGrammar($wake)
 $engine.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar))
+$engine.UpdateRecognizerSetting('CFGConfidenceRejectionThreshold', 0)
 $engine.SetInputToDefaultAudioDevice()
 Register-ObjectEvent $engine SpeechRecognized -SourceIdentifier heard
 $engine.RecognizeAsync([System.Speech.Recognition.RecognizeMode]::Multiple)
@@ -46,7 +53,7 @@ while (Get-Process -Id ${parentPid} -ErrorAction SilentlyContinue) {
   if (-not $event) { continue }
   Remove-Event -EventIdentifier $event.EventIdentifier
   $result = $event.SourceEventArgs.Result
-  $needed = if ($result.Text -in 'hi', 'hello') { 0.7 } else { 0.5 }
+  $needed = if ($result.Text -in 'hi', 'hello') { 0.6 } else { 0.4 }
   if ($result.Grammar.Name -eq 'wake' -and $result.Confidence -ge $needed) {
     [Console]::Out.WriteLine('${WAKE_LINE}')
   }
